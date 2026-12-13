@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import tempfile
 import unittest
+import urllib.error
 from email.message import Message
 from pathlib import Path
 from unittest.mock import patch
@@ -34,6 +35,27 @@ class GeofabrikManifestTests(unittest.TestCase):
         b'<a href="germany-261104.osm.pbf">newest</a>'
         b'<a href="germany-261104.osm.pbf.md5">checksum</a>'
     )
+
+    def test_transient_failure_at_each_discovery_stage_recovers(self) -> None:
+        for stage in range(3):
+            responses = [
+                FakeResponse(self.index),
+                FakeResponse(),
+                FakeResponse(b"0123456789abcdef0123456789abcdef  germany-261104.osm.pbf"),
+            ]
+            responses.insert(stage, urllib.error.URLError("Network is unreachable"))
+            with (
+                self.subTest(stage=stage),
+                tempfile.TemporaryDirectory() as directory,
+                patch("urllib.request.urlopen", side_effect=responses) as open_url,
+                patch("grid_data.source_http.time.sleep"),
+            ):
+                output = Path(directory) / "manifest.json"
+                report = discover_germany_pbf(output)
+                self.assertEqual(open_url.call_count, 4)
+                self.assertEqual(report["expected_md5"], "0123456789abcdef0123456789abcdef")
+                self.assertFalse(report["accepted"])
+                self.assertTrue(output.exists())
 
     def test_discovery_is_not_an_accepted_release(self) -> None:
         headers = Message()

@@ -10,6 +10,42 @@ The previously active release becomes `superseded` in the same database transact
 
 ## MaStR daily operation
 
+### Read-only source monitoring
+
+`Data · Source health` runs daily and can be dispatched manually. It does not publish
+data or use database credentials. Its three independent checks continue after another
+source fails, then always write an Actions summary and upload `grid-source-health`.
+
+- MaStR and national Geofabrik discovery are required. Connection/read failures and
+  HTTP 408, 429, 500, 502, 503 and 504 receive at most three attempts, with a 20-second
+  socket timeout per attempt and 2/4-second backoff. The job remains capped at 15 minutes.
+- Permanent HTTP errors (including 403/404), TLS errors and invalid/missing release
+  checksums do not receive retries. Exhausted retries still fail the job.
+- Operator snapshots remain advisory, matching the existing snapshot command. Partial
+  evidence is explicitly `degraded` in the summary, with an Actions warning per failed
+  endpoint. A green run does not mean every operator page is accessible.
+- Each source has a `*.status.json` artifact. Successful raw manifests retain their
+  existing schema. Failed discovery writes an unaccepted diagnostic in place of its
+  raw manifest, including the failing request, exception and each failed attempt.
+  Consumers must require the normal manifest schema before treating it as an input.
+
+Reproduce the exact monitoring checks without downloading the large exports:
+
+```powershell
+$env:PYTHONPATH = "services/grid-data/src"
+python -m grid_data.source_monitor check mastr --output-dir .codex-tmp/source-health
+python -m grid_data.source_monitor check geofabrik --output-dir .codex-tmp/source-health
+python -m grid_data.source_monitor check operators --output-dir .codex-tmp/source-health
+python -m grid_data.source_monitor summary --output-dir .codex-tmp/source-health
+```
+
+For `Network is unreachable`, compare a fresh runner attempt before changing source URLs
+or IP-family settings: the final socket error alone does not identify which addresses
+failed. For operator HTTP 403, retain the endpoint and report the restriction; do not
+replace it with an unrelated page or infer missing capacity values.
+
+### Ingestion
+
 1. Run `grid-data check-mastr` and compare URL, ETag, Last-Modified and content length.
 2. If unchanged, finish without downloading.
 3. Download to a `.part` file and resume with HTTP Range after interruption.

@@ -10,6 +10,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urljoin, urlsplit
 
+from .source_http import read_source
+
 GERMANY_INDEX_URL = "https://download.geofabrik.de/europe/germany.html"
 USER_AGENT = "GridPulse grid-data/0.1 (+https://gridpulseinsights.com)"
 
@@ -67,9 +69,9 @@ def discover_germany_pbf(output_path: Path) -> dict[str, Any]:
     # The rolling PBF alias does not always have a matching .md5 endpoint.
     # Pin both files to the same dated release advertised by the publisher.
     index_request = urllib.request.Request(GERMANY_INDEX_URL, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(index_request, timeout=60) as response:
-        index_html = response.read(1_000_000).decode("utf-8", errors="replace")
-        index_url = response.geturl() if hasattr(response, "geturl") else GERMANY_INDEX_URL
+    response = read_source(index_request, limit=1_000_000)
+    index_html = response.body.decode("utf-8", errors="replace")
+    index_url = response.url
     links = _GermanyLinks(index_url)
     links.feed(index_html)
     files = links.files
@@ -86,16 +88,17 @@ def discover_germany_pbf(output_path: Path) -> dict[str, Any]:
         method="HEAD",
         headers={"User-Agent": USER_AGENT},
     )
-    with urllib.request.urlopen(request, timeout=60) as response:
-        headers = response.headers
-        status = getattr(response, "status", 200)
+    response = read_source(request)
+    headers = response.headers
+    status = response.status
 
     checksum_request = urllib.request.Request(
         checksum_url,
         headers={"User-Agent": USER_AGENT},
     )
-    with urllib.request.urlopen(checksum_request, timeout=60) as response:
-        checksum_text = response.read(1024).decode("ascii", errors="replace").strip()
+    checksum_text = (
+        read_source(checksum_request, limit=1024).body.decode("ascii", errors="replace").strip()
+    )
     checksum_fields = checksum_text.split()
     if (
         len(checksum_fields) != 2
