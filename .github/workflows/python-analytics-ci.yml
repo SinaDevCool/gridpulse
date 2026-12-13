@@ -31,6 +31,10 @@ jobs:
           python -m ruff check
           services/grid-data/src/grid_data/api
           services/grid-data/src/grid_data/geofabrik.py
+          services/grid-data/src/grid_data/health.py
+          services/grid-data/src/grid_data/operator_evidence.py
+          services/grid-data/src/grid_data/source_http.py
+          services/grid-data/src/grid_data/source_monitor.py
           services/grid-data/src/grid_data/c2_sources.py
           services/grid-data/src/grid_data/c2_hourly.py
           services/grid-data/src/grid_data/c2_benchmark.py
@@ -38,6 +42,9 @@ jobs:
           services/grid-data/src/grid_data/open_sources.py
           services/grid-data/tests/test_api.py
           services/grid-data/tests/test_geofabrik.py
+          services/grid-data/tests/test_source_health.py
+          services/grid-data/tests/test_source_http.py
+          services/grid-data/tests/test_source_monitor.py
           services/grid-data/tests/test_c2_sources.py
           services/grid-data/tests/test_c2_hourly.py
           services/grid-data/tests/test_open_sources.py
@@ -45,6 +52,10 @@ jobs:
           python -m ruff format --check
           services/grid-data/src/grid_data/api
           services/grid-data/src/grid_data/geofabrik.py
+          services/grid-data/src/grid_data/health.py
+          services/grid-data/src/grid_data/operator_evidence.py
+          services/grid-data/src/grid_data/source_http.py
+          services/grid-data/src/grid_data/source_monitor.py
           services/grid-data/src/grid_data/c2_sources.py
           services/grid-data/src/grid_data/c2_hourly.py
           services/grid-data/src/grid_data/c2_benchmark.py
@@ -52,6 +63,9 @@ jobs:
           services/grid-data/src/grid_data/open_sources.py
           services/grid-data/tests/test_api.py
           services/grid-data/tests/test_geofabrik.py
+          services/grid-data/tests/test_source_health.py
+          services/grid-data/tests/test_source_http.py
+          services/grid-data/tests/test_source_monitor.py
           services/grid-data/tests/test_c2_sources.py
           services/grid-data/tests/test_c2_hourly.py
           services/grid-data/tests/test_open_sources.py

@@ -43,6 +43,17 @@ test("scheduled source monitoring has no production credentials or database writ
   );
   const steps = workflow("grid-source-health").jobs["mastr-source"].steps;
   assert.equal(steps.find((step) => step.uses === "actions/upload-artifact@v4").if, "always()");
+  for (const source of ["mastr", "geofabrik", "operators"]) {
+    const check = steps.find((step) => step.run?.includes(`source_monitor check ${source}`));
+    assert.ok(check, `${source} needs failure artifacts and explicit health status`);
+    assert.equal(check.if, "${{ !cancelled() }}");
+    assert.equal(check["continue-on-error"], undefined);
+  }
+  const summary = steps.find((step) => step.run?.includes("source_monitor summary"));
+  assert.equal(summary.if, "always()");
+  assert.ok(
+    steps.indexOf(summary) < steps.findIndex((step) => step.uses === "actions/upload-artifact@v4"),
+  );
 });
 
 test("production monitoring can reach its browser checks without installing system packages", () => {

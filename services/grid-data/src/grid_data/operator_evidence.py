@@ -10,6 +10,8 @@ from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
 
+from .source_http import SourceRequestError, read_source
+
 USER_AGENT = "GridPulse grid-data/0.1 (+https://gridpulseinsights.com)"
 
 
@@ -121,24 +123,32 @@ def parse_operator_page(source: OperatorSource, body: bytes, retrieved_at: str) 
 def fetch_operator_sources(output_path: Path) -> dict[str, Any]:
     retrieved_at = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
     records: list[dict[str, Any]] = []
-    errors: list[dict[str, str]] = []
+    errors: list[dict[str, Any]] = []
     for source in OFFICIAL_SOURCES:
         request = urllib.request.Request(source.url, headers={"User-Agent": USER_AGENT})
         try:
-            with urllib.request.urlopen(request, timeout=60) as response:
-                body = response.read(5 * 1024 * 1024)
-                record = parse_operator_page(source, body, retrieved_at)
-                record["http"].update(
-                    {
-                        "status": getattr(response, "status", 200),
-                        "etag": response.headers.get("etag"),
-                        "last_modified": response.headers.get("last-modified"),
-                    }
-                )
+            response = read_source(request, limit=5 * 1024 * 1024)
+            record = parse_operator_page(source, response.body, retrieved_at)
+            record["http"].update(
+                {
+                    "status": response.status,
+                    "etag": response.headers.get("etag"),
+                    "last_modified": response.headers.get("last-modified"),
+                }
+            )
             records.append(record)
         except Exception as error:  # noqa: BLE001 - source failures become explicit health output
             errors.append(
-                {"endpoint_key": source.endpoint_key, "url": source.url, "error": str(error)}
+                {
+                    "endpoint_key": source.endpoint_key,
+                    "url": source.url,
+                    "error": str(error),
+                    **(
+                        {"request": error.details()}
+                        if isinstance(error, SourceRequestError)
+                        else {}
+                    ),
+                }
             )
     report = {
         "schema_version": "operator-evidence-release-v1",
