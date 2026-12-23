@@ -22,7 +22,7 @@ export function FinderSidebar({ model }: { model: FinderControllerContract }) {
     coordinates,
   } = model;
   return (
-    <section className="power-finder-sidebar" aria-label="Power Finder controls">
+    <section id="finder-controls" className="power-finder-sidebar" aria-label="Power Finder controls">
       <FinderRailHeader model={model} />
       <header>
         <p className="context-label">Power Finder · Public-source screen</p>

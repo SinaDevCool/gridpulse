@@ -423,3 +423,28 @@
 .ops-offline-review button { min-height: 2.75rem; padding: .5rem .75rem; border: 1px solid var(--ops-border); border-radius: .375rem; background: var(--ops-card); color: inherit; }
 .ops-offline-review button:hover { border-color: var(--ops-demand); }
 .ops-offline-review input[type="file"] { min-height: 2.75rem; padding: .5rem; width: 100%; }
+
+/* Mobile workspace: retain model, semantic controls and existing native dialogs. */
+@media (max-width: 760px) {
+  .operations-workspace-shell { height: auto; min-height: 100dvh; overflow: visible; }
+  .operations-v2.ops-control-layout { height: auto; min-width: 0; overflow: visible; }
+  .ops-dashboard-canvas { overflow: visible; min-width: 0; }
+  .ops-canvas-toolbar { position: sticky; top: 0; z-index: 20; padding: 8px 12px; }
+  .ops-workspace-header { flex-wrap: wrap; gap: 6px; }
+  .ops-canvas-content { overflow: visible; padding: 12px; scrollbar-gutter: auto; min-width: 0; }
+  .ops-canvas-content > *, .ops-copilot-inspection-target > *, .operations-v2-view > * { min-width: 0; max-width: 100%; }
+  .ops-control-layout .ops-context-summary { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; font-size: .82rem; }
+  .ops-assessment-notice, .ops-panel-service, .ops-input-note { font-size: .82rem; line-height: 1.5; }
+  .ops-control-layout .operations-v2-chart-card { min-width: 0; max-width: 100%; padding-inline: 10px; }
+  .ops-control-layout :is(.ops-canonical-summary, .ops-margin-pair, .ops-brief-sections, .canonical-compute-interval, .canonical-compute-outcome, .ops-operating-summary, .ops-model-check-list) { grid-template-columns: minmax(0, 1fr); }
+  .ops-control-layout :is(.ops-canonical-obligation-table, .canonical-compute-table, .ops-margin-table-wrap, .table-wrap) { max-width: 100%; overflow-x: auto; }
+  .ops-control-layout :is(.ops-milp-status, .ops-service-status, .ops-context-summary, .ops-canonical-summary, .canonical-compute-outcome) { overflow-wrap: anywhere; }
+  .ops-control-layout :is(.ops-input-trigger, .ops-copilot-trigger, .primary-button, .secondary-button) { min-height: 44px; white-space: normal; }
+  .ops-input-drawer { width: 100%; max-width: 100%; height: 100dvh; max-height: 100dvh; margin: 0; border: 0; }
+  .ops-input-drawer .ops-input-body { padding-inline: 12px; scrollbar-gutter: auto; }
+  .ops-input-drawer :is(input:not([type="checkbox"]), select, textarea) { font-size: 16px; min-width: 0; max-width: 100%; }
+  .ops-input-drawer :is(button, summary, select, input:not([type="checkbox"])) { min-height: 44px; }
+  .ops-input-drawer .ops-input-header > button { min-height: 44px; }
+  .ops-copilot-panel { width: 100%; max-width: 100%; height: 100dvh; inset: 0; border-radius: 0; }
+  .ops-copilot-panel textarea { min-width: 0; width: 100%; font-size: 16px; }
+}

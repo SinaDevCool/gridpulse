@@ -98,6 +98,7 @@ export function FinderStage({ model }: { model: FinderControllerContract }) {
   } = model;
   return (
     <section
+      id="finder-map-stage"
       className="power-finder-stage"
       data-basemap-status={basemapStatus}
       data-grid-source-status={runtimeSourceStatus.grid ?? "loading"}

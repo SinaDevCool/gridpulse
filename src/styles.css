@@ -1463,3 +1463,114 @@
   background-size: 60px 60px;
   animation: grid-drift 40s linear infinite;
 }
+
+/* Mobile interaction surfaces: deliberately isolated from desktop geometry. */
+.finder-mobile-heading, .finder-mobile-map-return { display: none; }
+
+@media (max-width: 760px) {
+  .product-shell { min-width: 0; }
+  /* A legacy mobile rule set every primary button to font-size: 0, hiding
+     labels such as Save screening and Optimise plan. Keep action text visible. */
+  .product-shell .primary-button {
+    font-size: .875rem; line-height: 1.35; min-height: 44px; white-space: normal;
+  }
+  .product-shell .finder-project-actions .primary-button {
+    display: flex; align-items: center; justify-content: center; gap: 8px; text-align: center;
+  }
+  .product-shell .product-header--application {
+    position: relative;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 8px;
+    padding: 8px max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left));
+    min-width: 0;
+  }
+  .product-header--application .brand { font-size: .85rem; letter-spacing: .04em; }
+  .product-header--application .solution-switcher { min-width: 0; position: static; }
+  .product-header--application .solution-switcher > button { width: 100%; padding: 6px; gap: 4px; font-size: .78rem; min-height: 44px; }
+  .product-header--application .solution-switcher > button span { min-width: 0; white-space: normal; text-align: left; }
+  .product-header--application .solution-switcher > nav { inset: calc(100% + 4px) 12px auto; width: auto; max-width: none; max-height: 65dvh; overflow-y: auto; }
+  .product-header--application .theme-control { margin: 0; min-width: 44px; min-height: 44px; }
+  .product-shell .product-header--application .solution-ribbon {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: nowrap;
+    width: 100%;
+    overflow: visible;
+    gap: 4px;
+  }
+  .product-shell .product-header--application .solution-ribbon a {
+    flex: 1 1 0; min-width: 0; min-height: 44px; padding: 6px 4px;
+    white-space: normal; text-align: center; font-size: .76rem; line-height: 1.25;
+  }
+  .product-shell .product-header--minimal:has(.product-marketing-navigation) {
+    min-width: 0; height: auto; max-width: 100%; padding-inline: 12px;
+  }
+  .product-shell .product-marketing-navigation {
+    width: 100%; min-width: 0; display: flex; flex-wrap: wrap; gap: 4px 8px;
+    overflow: visible;
+  }
+  .product-shell .product-marketing-navigation a {
+    flex: 1 1 40%; min-width: 0; min-height: 44px; display: flex;
+    align-items: center; justify-content: center; white-space: normal; text-align: center;
+  }
+  .product-shell .power-finder-page,
+  .product-shell .power-finder-page.is-sidebar-collapsed,
+  .product-shell .power-finder-page:has(.power-finder-detail.open) {
+    display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto;
+    width: 100%; min-width: 0; height: auto; min-height: 0; overflow: visible;
+  }
+  .finder-mobile-heading {
+    display: grid; gap: 10px; padding: 12px 12px 8px; min-width: 0;
+    background: var(--surface); color: var(--foreground); border-bottom: 1px solid var(--border);
+  }
+  .finder-mobile-heading h1 { font-size: 1.15rem; line-height: 1.3; margin: 4px 0; overflow-wrap: anywhere; }
+  .finder-mobile-heading p { font-size: .78rem; line-height: 1.5; margin: 0; color: var(--muted-foreground); }
+  .finder-mobile-switch { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .finder-mobile-switch button {
+    display: flex; justify-content: center; align-items: center; gap: 7px;
+    border: 1px solid var(--border); background: var(--surface); color: var(--foreground);
+    border-radius: 8px; min-height: 44px; min-width: 0; padding: 6px 8px; font-size: .85rem;
+  }
+  .finder-mobile-switch button[aria-pressed="true"] { border-color: var(--ring); box-shadow: inset 0 -2px var(--ring); font-weight: 700; }
+  .finder-mobile-switch button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  .finder-mobile-map-return {
+    display: flex; justify-content: center; align-items: center; gap: 8px; margin: 8px 12px 12px;
+    min-height: 44px; padding: 8px 12px; border: 1px solid var(--ring); border-radius: 8px;
+    background: var(--surface); color: var(--foreground); font-size: .88rem; font-weight: 700;
+  }
+  .finder-mobile-map-return:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  .product-shell .power-finder-sidebar-toggle { display: none; }
+  .product-shell .power-finder-sidebar { min-width: 0; width: 100%; height: auto; max-height: none; overflow: visible; padding: 10px 12px; }
+  .product-shell .power-finder-page.is-sidebar-collapsed > .power-finder-sidebar,
+  .product-shell .power-finder-page:not(.finder-mobile-ready) > .power-finder-sidebar { display: none; }
+  .product-shell .power-finder-page.finder-mobile-ready:not(.is-sidebar-collapsed) > .power-finder-sidebar {
+    visibility: visible; opacity: 1; pointer-events: auto; overflow: visible; padding: 10px 12px;
+  }
+  .product-shell .power-finder-sidebar :focus-visible { scroll-margin-block-start: 160px; }
+  .product-shell .power-finder-stage { scroll-margin-block-start: 160px; }
+  .product-shell .power-finder-sidebar > header { display: none; }
+  .product-shell .finder-rail-sticky,
+  .product-shell .power-finder-candidates > header { position: static; margin-inline: 0; }
+  .product-shell .power-finder-sidebar :is(input:not([type="checkbox"]), select, button, summary) { min-width: 0; max-width: 100%; min-height: 44px; }
+  .product-shell .power-finder-sidebar :is(input:not([type="checkbox"]), select) { font-size: 16px; }
+  .product-shell .power-finder-stage { min-width: 0; width: 100%; height: clamp(280px, 62dvh, 640px); min-height: 280px; overflow: hidden; }
+  .product-shell .power-finder-stage:has(.finder-results-dock.is-expanded) { min-height: 440px; }
+  .product-shell .power-finder-detail,
+  .product-shell .rzreg-detail-card { max-width: calc(100% - 16px); min-width: 0; width: calc(100% - 16px); inset-inline: 8px; max-height: calc(100% - 16px); overflow: auto; overflow-wrap: anywhere; }
+  .product-shell .finder-results-dock { min-width: 0; max-width: calc(100% - 16px); }
+  .product-shell .finder-results-dock > header,
+  .product-shell .finder-results-dock__actions { flex-wrap: wrap; min-width: 0; }
+  .product-shell .finder-results-dock button { min-height: 44px; }
+  .product-shell .power-finder-interactive-legend { max-width: calc(100% - 16px); max-height: 55%; overflow: auto; }
+  .product-shell .power-finder-stage:has(.finder-results-dock) .power-finder-interactive-legend { bottom: auto; top: 8px; max-height: 28%; }
+  .product-shell .decision-workspace-page { width: 100%; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+  .product-shell :is(.decision-workspace-main, .decision-workspace-rail, .site-detail-panel, .workspace-main-header, .section-page, .public-page-content, .finder-methodology-content) { min-width: 0; max-width: 100%; }
+  .product-shell :is(.workspace-main-header, .decision-view-switcher, .page-heading) { flex-wrap: wrap; }
+  .product-shell :is(.decision-workspace-page, .public-methodology-page) :is(input:not([type="checkbox"]), select, textarea) { min-width: 0; max-width: 100%; font-size: 16px; }
+  .product-shell :is(.decision-workspace-page, .public-methodology-page) :is(button, summary, .primary-button, .secondary-button) { min-height: 44px; max-width: 100%; white-space: normal; }
+  .product-shell :is(.methodology-boundary-grid, .finder-methodology-cards, .authority-grid, .calculation-evidence-metrics, .calculation-pipeline) { grid-template-columns: minmax(0, 1fr); }
+  .product-shell :is(.table-wrap, .source-register-table) { max-width: 100%; overflow-x: auto; }
+  .product-shell :is(.product-footer, .page-heading, .data-panel) { overflow-wrap: anywhere; }
+  .product-shell img { max-width: 100%; }
+}

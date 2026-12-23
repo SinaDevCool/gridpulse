@@ -29,6 +29,7 @@ export const suites = {
   shared: [
     "product-entry",
     "product-navigation",
+    "mobile-responsive",
     "solution-navigation",
     "solution-independence",
   ].map((name) => `tests/shared-e2e/${name}.spec.ts`),
