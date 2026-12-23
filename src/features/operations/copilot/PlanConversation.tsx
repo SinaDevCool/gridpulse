@@ -6,8 +6,8 @@ import { answerBlocks, answerFacts } from "./conversation-presentation";
 import type { PlanConversationState } from "./use-plan-conversation";
 import type { CopilotNavigation } from "./conversation-contracts";
 
-export function PlanConversation({ state, enabled, context, onNavigate, identity, active, alternative }: { state: PlanConversationState;
-  alternative?: ReactNode; enabled: boolean; context: CopilotNavigation; identity: string; active: boolean; onNavigate: (target: CopilotNavigation) => void }) {
+export function PlanConversation({ state, enabled, context, onNavigate, identity, active, alternative, preset }: { state: PlanConversationState;
+  preset?: { question: string; revision: number } | null; alternative?: ReactNode; enabled: boolean; context: CopilotNavigation; identity: string; active: boolean; onNavigate: (target: CopilotNavigation) => void }) {
   const [question, setQuestion] = useState("");
   const [confirmClear, setConfirmClear] = useState(false);
   const [unread, setUnread] = useState(false);
@@ -22,6 +22,11 @@ export function PlanConversation({ state, enabled, context, onNavigate, identity
     previous.current = identity; attempted.current = ""; setQuestion(""); setConfirmClear(false); setUnread(false);
     setNotice("New plan loaded. Previous conversation cleared.");
   }, [identity]);
+  useEffect(() => {
+    if (!preset || !enabled) return;
+    setQuestion(preset.question);
+    input.current?.focus();
+  }, [preset, enabled]);
   function latest() {
     const node = transcript.current; if (node) node.scrollTop = node.scrollHeight;
     follow.current = true; setUnread(false);
@@ -42,6 +47,7 @@ export function PlanConversation({ state, enabled, context, onNavigate, identity
     <div ref={transcript} className="ops-chat-transcript" tabIndex={0} aria-label="Plan conversation"
       onScroll={event => { const node = event.currentTarget; follow.current = node.scrollHeight - node.scrollTop - node.clientHeight < 80; if (follow.current) setUnread(false); }}>
       <h3>Ask about this plan</h3>
+      {!enabled ? <p role="status">No current accepted plan. Open Today to review available evidence or calculate a plan explicitly.</p> : null}
       {!state.turns.length ? <><p>Understand the outcome, inspect an interval or review a workload.</p>
         <div className="ops-chat-suggestions">{suggestions.map(text => <button className="secondary-button" type="button" key={text}
           disabled={!enabled || !!state.pending} onClick={() => { setQuestion(text); input.current?.focus(); }}>{text}</button>)}</div>

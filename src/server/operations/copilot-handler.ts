@@ -15,8 +15,11 @@ import { compileExperimentProposal } from "../../features/operations/copilot/exp
 import { composeConversation } from "./copilot-composition";
 import type { ProviderStage } from "../../features/operations/copilot/contracts";
 import { modelAccessAllowed } from "./copilot-policy";
+import { AGENT_VERSION, agentRequestSchema } from "../../features/operations/copilot/agent-contracts";
+import { runFacilityAgent, questionPlanner } from "./facility-agent";
+import type { OperationsPersistenceEnvironment } from "./repository";
 
-export type CopilotConfig = ProviderConfig & BudgetConfig & { OPENAI_API_KEY?: string; COPILOT_ENABLED?: string;
+export type CopilotConfig = ProviderConfig & BudgetConfig & OperationsPersistenceEnvironment & { COPILOT_FACILITY_QUESTION_PLANNING_ENABLED?: string; OPENAI_API_KEY?: string; COPILOT_ENABLED?: string;
   COPILOT_MODEL?: string; COPILOT_DATA_CLASS?:"public_synthetic"|"private_operational"; COPILOT_ANALYSIS_ENABLED?:string; COPILOT_ANALYTICS_URL?: string; COPILOT_EXPERIMENTS_ENABLED?: string; COPILOT_ACCOUNTING_ENABLED?: string;
   COPILOT_RATE_LIMITER?: { limit(input: { key: string }): Promise<{ success: boolean }> } };
 
@@ -62,6 +65,19 @@ async function handleCopilot(request: Request, config: CopilotConfig, fetcher: t
     const bearer = request.headers.get("authorization") ?? "";
     if (!/^Bearer [^\s]+$/i.test(bearer)) throw new BriefError(401, "A calculation session is required.");
     const raw = await readOperationsJson(request, conversation ? 32_768 : 2048);
+    if (conversation && raw && typeof raw === "object" && "version" in raw && raw.version === AGENT_VERSION) {
+      const agentInput = agentRequestSchema.safeParse(raw);
+      if (!agentInput.success) throw new BriefError(400, "Invalid facility investigation request.");
+      const allowed = await config.COPILOT_RATE_LIMITER.limit({key:`brief:${request.headers.get("cf-connecting-ip") ?? "local"}`});
+      if(!allowed.success) return Response.json({error:"Please wait before requesting another explanation."},{status:429,headers:{...headers,"retry-after":"60"}});
+      const deadline=AbortSignal.timeout(45_000);
+      const boundedFetch:typeof fetch=(url,init)=>fetcher(url,{...init,redirect:"manual",signal:AbortSignal.any([deadline,...(init?.signal?[init.signal]:[])])});
+      const planner = config.COPILOT_FACILITY_QUESTION_PLANNING_ENABLED === "true" && config.COPILOT_BUDGET_REQUIRED === "true" &&
+        config.COPILOT_DATA_CLASS === "private_operational" && modelAccessAllowed(request,true)
+        ? questionPlanner(config.COPILOT_MODEL ?? "gpt-4o-mini",(url,init)=>transport(url,{...init,signal:AbortSignal.any([deadline,...(init?.signal?[init.signal]:[])])})) : undefined;
+      const answer=await runFacilityAgent(agentInput.data,bearer,config,boundedFetch,planner);
+      return Response.json(answer,{headers});
+    }
     const input = (conversation ? conversationRequestSchema : briefRequestSchema).safeParse(raw);
     if (!input.success) throw new BriefError(400, "Invalid explanation request or unsupported brief version.");
     const allowed = await config.COPILOT_RATE_LIMITER.limit({ key: `brief:${request.headers.get("cf-connecting-ip") ?? "local"}` });

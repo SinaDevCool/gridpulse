@@ -1,0 +1,37 @@
+/* Operator workflows extend the existing single dock; no dashboard layout changes. */
+.ops-operator-copilot .ops-operator-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: .3rem;
+  padding: .5rem .75rem;
+}
+.ops-operator-tabs button { min-width: 0; padding: .35rem .2rem; font-size: .79rem; white-space: normal; overflow-wrap: anywhere; }
+.ops-operator-copilot .ops-copilot-context { overflow-wrap: anywhere; padding-inline: .75rem; }
+.ops-operator-workspace { overflow: auto; overscroll-behavior: contain; padding: .85rem; overflow-wrap: anywhere; }
+.ops-operator-workspace[hidden] { display: none; }
+.ops-operator-workspace h3 { font-size: 1.15rem; margin: 0 0 .45rem; }
+.ops-operator-workspace h4 { font-size: .9rem; margin: .2rem 0 .45rem; }
+.ops-operator-workspace p { margin: .35rem 0 .75rem; line-height: 1.55; }
+.ops-operator-card { border: 1px solid var(--ops-border); border-radius: .6rem; padding: .8rem; margin-bottom: .65rem; min-width: 0; }
+.ops-operator-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: .5rem; }
+.ops-operator-grid > div { min-width: 0; border: 1px solid var(--ops-border); border-radius: .45rem; padding: .55rem; }
+.ops-operator-grid dt { font-weight: 650; color: var(--ops-text); }
+.ops-operator-grid dd { margin: .35rem 0 0; }
+.ops-operator-tag { display: inline-block; font-size: .72rem; color: var(--ops-text); border: 1px solid var(--ops-border); border-radius: 999px; padding: .15rem .4rem; }
+.ops-operator-actions { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .65rem; }
+.ops-operator-actions button { min-width: 0; white-space: normal; }
+.ops-operator-workspace .ops-operator-agent-form { display: grid; gap: .5rem; padding: 0; max-height: none; border: 0; overflow: visible; }
+.ops-operator-agent-form label { display: grid; gap: .25rem; font-size: .83rem; }
+.ops-operator-workspace :is(input:not([type="checkbox"]),textarea,select) { width: 100%; max-width: 100%; min-width: 0; padding: .5rem; background: var(--ops-card); color: var(--ops-text); border: 1px solid var(--ops-border); border-radius: .4rem; font: inherit; }
+.ops-operator-reference { border-bottom: 1px solid var(--ops-border); margin: .55rem 0; padding-bottom: .5rem; }
+.ops-operator-reference dt { color: var(--ops-text); font-weight: 650; }
+.ops-operator-claims { margin: 0; padding-left: 1.25rem; }
+.ops-operator-claims li { margin-bottom: .65rem; }
+.ops-operator-trace { padding: .45rem .65rem; border: 1px solid var(--ops-border); border-radius: .4rem; }
+@media (max-width:620px) {
+  .ops-operator-copilot .ops-copilot-header { padding: max(.6rem, env(safe-area-inset-top)) .75rem .6rem; }
+  .ops-operator-copilot .ops-copilot-header button { padding: .4rem; }
+  .ops-operator-workspace :is(input:not([type="checkbox"]),textarea,select) { font-size:16px; }
+  .ops-operator-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .ops-operator-workspace { padding: .65rem .75rem max(.7rem, env(safe-area-inset-bottom)); }
+}

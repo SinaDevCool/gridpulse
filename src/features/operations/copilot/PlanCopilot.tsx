@@ -17,7 +17,7 @@ export function PlanBrief({ state, current, jobId, onNavigate, children }: {
     <p>Explain and inspect this modelled plan · review evidence before a decision</p>
     {!brief ? <button type="button" className="secondary-button" disabled={!current || !jobId || busy}
       onClick={() => void explain()}>{busy ? "Checking explanation…" : "Explain this plan"}</button> : null}
-    {!current ? <p>Inputs changed. Calculate a new plan before requesting an explanation.</p> : null}
+    {!current ? <p>{jobId ? "Inputs changed. Calculate a new plan before requesting an explanation." : "No accepted plan yet. Calculate a plan before requesting an explanation."}</p> : null}
     {error ? <p role="alert">{error}</p> : null}
     {brief && current ? <>
       <div className="ops-brief-sections">{Object.entries(sectionLabels).map(([section, label]) => <details key={section} open={section === "summary" || brief.findings.some(f => f.section === section && /not met|unavailable|failed|not proven|: No\./i.test(f.text))}><summary>{label}</summary>
@@ -68,13 +68,26 @@ export function PlanBrief({ state, current, jobId, onNavigate, children }: {
 }
 
 
+export type CopilotTab = "today" | "investigate" | "compare" | "review" | "handover" | "conversation" | "brief";
+const workflows: ReadonlyArray<[CopilotTab, string]> = [
+  ["today", "Today"], ["investigate", "Investigate"], ["compare", "Compare"],
+  ["review", "Review"], ["handover", "Handover"], ["conversation", "Conversation"], ["brief", "Plan brief"],
+];
+
 /** The dashboard keeps requests alive when this single presentation panel closes. */
-export function PlanCopilot({ state, current, jobId, onNavigate, children, open, onClose, context }: {
+export function PlanCopilot({ state, current, jobId, onNavigate, children, open, onClose, context, workspace }: {
   state: PlanCopilotState; current: boolean; jobId?: string; onNavigate: (view: "overview" | "compute" | "power") => void;
   children: ReactNode; open: boolean; onClose: () => void; context: ReactNode;
+  workspace: (tab: CopilotTab, select: (tab: CopilotTab) => void) => ReactNode;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const [tab, setTab] = useState<"conversation" | "brief">("conversation");
+  const [tab, setTab] = useState<CopilotTab>(jobId ? "conversation" : "today");
+  const priorJob = useRef(jobId);
+  useEffect(() => {
+    if (jobId && priorJob.current !== jobId) setTab("conversation");
+    else if (!jobId && priorJob.current) setTab("today");
+    priorJob.current = jobId;
+  }, [jobId]);
   useEffect(() => {
     const node = dialog.current; if (!node) return;
     const media = matchMedia("(min-width: 1800px)");
@@ -87,21 +100,24 @@ export function PlanCopilot({ state, current, jobId, onNavigate, children, open,
     return () => { media.removeEventListener("change", sync); if (node.open) node.close(); };
   }, [open]);
   const close = () => { dialog.current?.close(); onClose(); };
-  return <dialog ref={dialog} className="ops-copilot-panel" id="plan-copilot" aria-labelledby="copilot-title"
+  return <dialog ref={dialog} className="ops-copilot-panel ops-operator-copilot" id="plan-copilot" aria-labelledby="copilot-title"
     onCancel={event => { event.preventDefault(); close(); }} onKeyDown={event => {
       if (event.key === "Escape") { event.preventDefault(); close(); }
     }}>
-    <header className="ops-copilot-header"><div><h2 id="copilot-title">Plan copilot</h2><small>Modelled results · Read-only</small></div>
+    <header className="ops-copilot-header"><div><h2 id="copilot-title">Plan copilot</h2><small>Facility evidence · Read-only</small></div>
       <button type="button" className="secondary-button" onClick={close}>Close copilot</button></header>
-    <nav className="ops-copilot-tabs" aria-label="Copilot views">
-      <button type="button" aria-pressed={tab === "conversation"} onClick={() => setTab("conversation")}>Conversation</button>
-      <button type="button" aria-pressed={tab === "brief"} onClick={() => setTab("brief")}>Plan brief</button>
+    <nav className="ops-copilot-tabs ops-operator-tabs" aria-label="Copilot views">
+      {workflows.map(([key,label]) => <button key={key} type="button" aria-pressed={tab === key}
+        onClick={() => setTab(key)}>{label}</button>)}
     </nav>
     <div className="ops-copilot-context">{context}</div>
-    {!current ? <p role="status" className="ops-copilot-notice">Inputs changed. Calculate a new plan before asking about it.</p> : null}
+    {!current && jobId ? <p role="status" className="ops-copilot-notice">Plan is not current for these inputs. Recalculate before asking about it.</p> : null}
     <div className="ops-copilot-content" hidden={tab !== "conversation"}>{children}</div>
     <div className="ops-copilot-content ops-copilot-brief" hidden={tab !== "brief"}>
       <PlanBrief state={state} current={current} jobId={jobId} onNavigate={onNavigate} />
+    </div>
+    <div className="ops-copilot-content ops-operator-workspace" hidden={tab === "conversation" || tab === "brief"}>
+      {workspace(tab,setTab)}
     </div>
   </dialog>;
 }
