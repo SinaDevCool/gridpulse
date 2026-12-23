@@ -6,6 +6,7 @@ const budgets = [
   { pattern: /^power-finder-.*\.js$/, maxBytes: 500_000, label: "Power Finder route" },
   { pattern: /^maplibre-gl-.*\.js$/, maxBytes: 1_150_000, label: "MapLibre runtime" },
   { pattern: /^styles-.*\.css$/, maxBytes: 460_000, label: "global product styles" },
+  { pattern: /^mobile-product-.*\.css$/, maxBytes: 10_000, label: "mobile-only product styles" },
 ];
 
 const publicAssetBudgets = [

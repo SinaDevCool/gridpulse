@@ -13,6 +13,7 @@ for (const width of [320, 360, 390, 430]) {
     test.setTimeout(75_000);
     await page.setViewportSize({ width, height: 844 });
     await page.goto("/power-finder");
+    await expect(page.locator('link[rel="stylesheet"][media="(max-width: 760px)"]')).toHaveCount(1);
     const views = page.getByRole("group", { name: "Mobile Finder view" });
     await expect(views).toBeVisible();
     await expect(views.getByRole("button", { name: "Map", exact: true })).toHaveAttribute(

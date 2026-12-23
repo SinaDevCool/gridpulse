@@ -21,3 +21,6 @@ The change must remain UI-only; no solver, database, authentication, env or depl
 - At 1440×900, initial candidate and clean-main screenshots for Finder, Operations, landing, Sites and methodology were pixel-identical. Desktop Finder rail width remained 352 px, map 1088×788 px at x=352/y=64; desktop header 1440×64 px. Desktop behavior has no new visible controls.
 - The landing route already met the mobile layout checks and was not changed; Sites and methodology get contained shared navigation and responsive action/layout rules without removing content.
 - Data tables remain horizontally scrollable inside their own wrappers (no document-wide horizontal scrolling), retaining full column values. The test fixture cannot validate real provider tiles or the real MILP backend. Those checks belong to staging and production smoke gates; do not infer dispatch readiness.
+
+## Delivery and performance
+Shared mobile-only CSS is a separate SSR stylesheet with media="(max-width: 760px)"; the base global CSS retains only the tiny default hiding rule so mobile controls remain invisible on desktop. The existing 460,000-byte global CSS limit remains unchanged; a separate 10,000-byte mobile stylesheet limit prevents unmanaged growth. Desktop geometry and route behavior remain unchanged; mobile first paint does not depend on dynamically importing CSS after hydration.
