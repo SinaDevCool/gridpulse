@@ -57,12 +57,21 @@ test("scheduled source monitoring has no production credentials or database writ
 });
 
 test("production monitoring can reach its browser checks without installing system packages", () => {
-  const job = workflow("production-health").jobs["application-health"];
+  const monitor = workflow("production-health");
+  assert.deepEqual(monitor.on.schedule.map(item => item.cron), [
+    "17 1-3,5-7,9-11,13-15,17-19,21-23 * * *", "17 0,4,8,12,16,20 * * *",
+  ]);
+  const job = monitor.jobs["application-health"];
   assert.equal(job.env.GRIDPULSE_SMOKE_BROWSER_CHANNEL, "chrome");
   const steps = job.steps;
   const setup = steps.find((step) => step.name === "Prepare production smoke-test browser");
   assert.ok(setup["timeout-minutes"] < job["timeout-minutes"]);
   assert.match(setup.run, /chromium.launch/);
+  const browserCondition = setup.if;
+  assert.match(browserCondition, /github.event.schedule/);
+  assert.match(browserCondition, /workflow_dispatch/);
+  assert.equal(steps.find(step => step.run === "npm ci").if, browserCondition);
+  assert.equal(steps.find(step => step.run === "node scripts/check-production-health.mjs").if, undefined);
   assert.ok(!steps.some((step) => step.run?.includes("playwright install")));
   for (const script of ["check-production-map.mjs", "check-production-milp.mjs"]) {
     const check = steps.findIndex((step) => step.run === `node scripts/${script}`);
@@ -162,7 +171,11 @@ test("fast gate precedes bounded, owned remote browser suites with reports", () 
   assert.equal(jobs.fast.needs, "build");
   assert.ok(jobs.browsers.needs.includes("fast"));
   assert.equal(jobs.browsers.strategy["max-parallel"], 2);
-  assert.deepEqual(jobs.browsers.strategy.matrix.suite, ["operations", "finder", "shared"]);
+  assert.deepEqual(jobs.browsers.strategy.matrix.suite, ["operations", "finder-and-shared"]);
+  for (const suite of ["operations", "finder", "shared"]) {
+    assert.ok(jobs.browsers.steps.some(step => step.run === `npm run test:browser -- ${suite}`));
+    assert.ok(jobs.browsers.steps.some(step => step.with?.name?.startsWith(`browser-${suite}-reports-`)));
+  }
   assert.deepEqual(jobs.gate.needs, ["build", "fast", "browsers", "isolation", "core"]);
   assert.equal(jobs.core.uses, "./.github/workflows/python-analytics-ci.yml");
   assert.ok(!jobs.build.steps.some((step) => step.run?.includes("python -m pytest")));
