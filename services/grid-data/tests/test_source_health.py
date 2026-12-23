@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import tempfile
 import unittest
-import urllib.error
+from http.client import RemoteDisconnected
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -25,8 +25,8 @@ class MastrSourceHealthTests(unittest.TestCase):
             patch(
                 "urllib.request.urlopen",
                 side_effect=[
-                    urllib.error.URLError("temporary routing failure"),
                     page,
+                    RemoteDisconnected("Remote end closed connection without response"),
                     head,
                 ],
             ) as open_url,

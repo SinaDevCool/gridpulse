@@ -5,6 +5,8 @@ import json
 import tempfile
 import unittest
 import urllib.error
+from datetime import datetime, timedelta, timezone
+from http.client import RemoteDisconnected
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -31,6 +33,65 @@ class SourceMonitorTests(unittest.TestCase):
         self.assertNotIn("expected_md5", report)
         self.assertEqual(status["status"], "failed")
         self.assertEqual(len(report["errors"][0]["request"]["attempts"]), 3)
+
+    def test_mastr_one_transient_archive_failure_then_blocks(self):
+        now = datetime.now(timezone.utc)
+        archive = (
+            f"https://download.marktstammdatenregister.de/Gesamtdatenexport_{now:%Y%m%d}_26.2.zip"
+        )
+        page = MagicMock()
+        page.__enter__.return_value = page
+        page.read.return_value = f'<a href="{archive}">export</a>'.encode()
+        prior = {
+            "url": archive,
+            "checked_at": (now - timedelta(hours=24)).isoformat(),
+            "status": 200,
+            "content_length": 100,
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "output"
+            state = Path(directory) / "state.json"
+            source_monitor._write_json(state, {"status": "passed", "manifest": prior})
+            for expected in ("degraded", "failed"):
+                with (
+                    patch(
+                        "urllib.request.urlopen", side_effect=[page] + [RemoteDisconnected()] * 3
+                    ),
+                    patch("grid_data.source_http.time.sleep"),
+                ):
+                    result = source_monitor.run_check("mastr", output, state)
+                self.assertEqual(result["status"], expected)
+                self.assertFalse(json.loads((output / "mastr.json").read_text())["accepted"])
+                self.assertEqual(json.loads(state.read_text())["status"], expected)
+                if expected == "degraded":
+                    self.assertEqual(
+                        json.loads((output / "mastr.last-verified.json").read_text()), prior
+                    )
+                else:
+                    self.assertFalse((output / "mastr.last-verified.json").exists())
+
+    def test_mastr_grace_rejects_stale_or_invalid_evidence_and_permanent_failure(self):
+        now = datetime.now(timezone.utc)
+        url = f"https://download.marktstammdatenregister.de/Gesamtdatenexport_{now:%Y%m%d}_26.2.zip"
+        prior = {"url": url, "checked_at": now.isoformat(), "status": 200, "content_length": 100}
+        error = source_monitor.SourceRequestError(
+            urllib.request.Request(url, method="HEAD"),
+            [{"retryable": True, "message": "disconnect"}] * 3,
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            state = Path(directory) / "state.json"
+            self.assertIsNone(source_monitor._prior_mastr(state, error, now))
+            for bad in (
+                {**prior, "checked_at": (now - timedelta(hours=49)).isoformat()},
+                {**prior, "url": url.replace(f"{now:%Y%m%d}", "20000101")},
+                {**prior, "content_length": 0},
+                {**prior, "checked_at": "bad"},
+            ):
+                source_monitor._write_json(state, {"status": "passed", "manifest": bad})
+                self.assertIsNone(source_monitor._prior_mastr(state, error, now))
+            source_monitor._write_json(state, {"status": "passed", "manifest": prior})
+            error.failures[-1] = {"retryable": False, "message": "403"}
+            self.assertIsNone(source_monitor._prior_mastr(state, error, now))
 
     def test_validation_failure_is_not_retried_or_replaced_with_an_old_release(self):
         with tempfile.TemporaryDirectory() as directory:
