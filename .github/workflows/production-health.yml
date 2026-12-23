@@ -3,7 +3,9 @@ name: Operations · Production health
 on:
   workflow_dispatch:
   schedule:
-    - cron: "17 * * * *"
+    # All hours still run HTTP/API checks; only six slots run browser checks.
+    - cron: "17 1-3,5-7,9-11,13-15,17-19,21-23 * * *"
+    - cron: "17 0,4,8,12,16,20 * * *"
 
 permissions:
   contents: read
@@ -17,6 +19,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
+        if: github.event_name == 'schedule' && github.event.schedule != '17 0,4,8,12,16,20 * * *'
+        with:
+          node-version: 22
+      - uses: actions/setup-node@v4
+        if: github.event_name == 'workflow_dispatch' || github.event.schedule == '17 0,4,8,12,16,20 * * *'
         with:
           node-version: 22
           cache: npm
@@ -27,17 +34,20 @@ jobs:
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
         run: node scripts/check-production-health.mjs
       - run: npm ci
+        if: github.event_name == 'workflow_dispatch' || github.event.schedule == '17 0,4,8,12,16,20 * * *'
       - name: Prepare production smoke-test browser
+        if: github.event_name == 'workflow_dispatch' || github.event.schedule == '17 0,4,8,12,16,20 * * *'
         timeout-minutes: 2
         run: |
           google-chrome --version
           node --input-type=module -e 'import { chromium } from "playwright"; const browser = await chromium.launch({channel: process.env.GRIDPULSE_SMOKE_BROWSER_CHANNEL, headless: true}); console.log(await browser.version()); await browser.close();'
       - name: Check production map in a browser
+        if: github.event_name == 'workflow_dispatch' || github.event.schedule == '17 0,4,8,12,16,20 * * *'
         env:
           GRIDPULSE_HEALTH_BASE_URL: https://gridpulseinsights.com
         run: node scripts/check-production-map.mjs
       - name: Check real public MILP calculation across Operations
-        if: vars.OPERATIONS_MILP_ENABLED == 'true' && vars.PUBLIC_MILP_ENABLED == 'true'
+        if: (github.event_name == 'workflow_dispatch' || github.event.schedule == '17 0,4,8,12,16,20 * * *') && vars.OPERATIONS_MILP_ENABLED == 'true' && vars.PUBLIC_MILP_ENABLED == 'true'
         env:
           GRIDPULSE_HEALTH_BASE_URL: https://gridpulseinsights.com
         run: node scripts/check-production-milp.mjs

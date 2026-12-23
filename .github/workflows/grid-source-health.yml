@@ -5,11 +5,16 @@ on:
   schedule:
     - cron: "23 5 * * *"
 
+concurrency:
+  group: source-health-${{ github.ref }}
+  cancel-in-progress: false
+
 permissions:
   contents: read
 
 jobs:
   mastr-source:
+    name: Official source availability
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -17,27 +22,48 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Restore prior MaStR discovery state
+        if: github.ref == 'refs/heads/main'
+        uses: actions/cache/restore@v4
+        with:
+          path: .source-health-state/mastr.json
+          key: mastr-health-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: mastr-health-v1-
       - name: Check official MaStR export
         env:
           PYTHONPATH: services/grid-data/src
         run: >-
-          python -m grid_data.cli check-mastr
-          --output grid-source-health/mastr.json
+          python -m grid_data.source_monitor check mastr
+          --output-dir grid-source-health
+          --mastr-state .source-health-state/mastr.json
         if: ${{ !cancelled() }}
+      - name: Save MaStR discovery outcome (including failures)
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+        uses: actions/cache/save@v4
+        with:
+          path: .source-health-state/mastr.json
+          key: mastr-health-v1-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Check national OpenStreetMap extract
         env:
           PYTHONPATH: services/grid-data/src
         run: >-
-          python -m grid_data.cli check-geofabrik
-          --output grid-source-health/geofabrik-germany.json
+          python -m grid_data.source_monitor check geofabrik
+          --output-dir grid-source-health
         if: ${{ !cancelled() }}
       - name: Snapshot official operator endpoints
         if: ${{ !cancelled() }}
         env:
           PYTHONPATH: services/grid-data/src
         run: >-
-          python -m grid_data.cli fetch-operator-evidence
-          --output grid-source-health/operator-evidence.json
+          python -m grid_data.source_monitor check operators
+          --output-dir grid-source-health
+      - name: Summarize source health
+        if: always()
+        env:
+          PYTHONPATH: services/grid-data/src
+        run: >-
+          python -m grid_data.source_monitor summary
+          --output-dir grid-source-health
       - uses: actions/upload-artifact@v4
         if: always()
         with:

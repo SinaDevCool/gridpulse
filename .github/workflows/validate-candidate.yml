@@ -153,12 +153,12 @@ jobs:
   browsers:
     needs: [build, fast]
     runs-on: ubuntu-latest
-    timeout-minutes: 18
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       max-parallel: 2
       matrix:
-        suite: [operations, finder, shared]
+        suite: [operations, finder-and-shared]
     env:
       GRIDPULSE_TEST_COMPILED: "1"
     steps:
@@ -174,14 +174,42 @@ jobs:
           path: dist
       - run: node scripts/candidate-artifact.mjs verify
       - run: npx playwright install --with-deps chromium
-      - name: Run owned browser suite
-        run: npm run test:browser -- ${{ matrix.suite }}
-      - run: node scripts/candidate-artifact.mjs verify
+      - name: Run owned Operations browser suite
+        if: matrix.suite == 'operations'
+        run: npm run test:browser -- operations
+      - name: Run owned Finder browser suite
+        id: finder
+        if: matrix.suite == 'finder-and-shared'
+        run: npm run test:browser -- finder
+      - name: Verify unchanged candidate before shared suite
+        id: verify_shared
+        if: ${{ !cancelled() && matrix.suite == 'finder-and-shared' && steps.finder.outcome != 'skipped' }}
+        run: node scripts/candidate-artifact.mjs verify
+      - name: Run owned shared browser suite
+        if: ${{ !cancelled() && matrix.suite == 'finder-and-shared' && steps.verify_shared.outcome == 'success' }}
+        run: npm run test:browser -- shared
+      - name: Verify unchanged candidate after browser suites
+        if: ${{ !cancelled() }}
+        run: node scripts/candidate-artifact.mjs verify
       - uses: actions/upload-artifact@v4
-        if: ${{ always() }}
+        if: ${{ always() && matrix.suite == 'operations' }}
         with:
-          name: browser-${{ matrix.suite }}-reports-${{ github.run_attempt }}
-          path: test-results/${{ matrix.suite }}/
+          name: browser-operations-reports-${{ github.run_attempt }}
+          path: test-results/operations/
+          if-no-files-found: ignore
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() && matrix.suite == 'finder-and-shared' }}
+        with:
+          name: browser-finder-reports-${{ github.run_attempt }}
+          path: test-results/finder/
+          if-no-files-found: ignore
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() && matrix.suite == 'finder-and-shared' }}
+        with:
+          name: browser-shared-reports-${{ github.run_attempt }}
+          path: test-results/shared/
           if-no-files-found: ignore
           retention-days: 7
   isolation:
