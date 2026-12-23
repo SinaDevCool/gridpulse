@@ -22,6 +22,7 @@ test("public Power Finder does not present synthetic activation as candidate cap
   const candidates = page.getByRole("button", { name: /Show .* on map, .*\/100/ });
   await expect(candidates.first()).toBeVisible({ timeout: 15_000 });
   await candidates.first().click();
+  await expect(page.locator(".power-finder-detail.open")).toBeVisible();
   await expect(page.getByRole("button", { name: "Assess activation pathways" })).toHaveCount(0);
   await expect(page.getByRole("dialog")).toHaveCount(0);
   const result = await new AxeBuilder({ page })

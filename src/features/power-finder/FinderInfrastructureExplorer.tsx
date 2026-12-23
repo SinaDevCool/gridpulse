@@ -14,6 +14,7 @@ export function FinderInfrastructureExplorer({ model }: { model: FinderControlle
   );
   useEffect(() => setPage(0), [rows]);
   const close = () => {
+    if (window.matchMedia("(max-width: 760px)").matches) model.setSidebarOpen(true);
     void model.updateSearch({ resultsView: undefined });
     requestAnimationFrame(() =>
       document.querySelector<HTMLButtonElement>('[data-finder-view="cards"]')?.focus(),

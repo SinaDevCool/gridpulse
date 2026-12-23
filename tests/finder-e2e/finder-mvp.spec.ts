@@ -98,6 +98,11 @@ test("table and evidence controls fit a narrow light-theme Finder without page o
   await expect(dock.locator("tbody th").first()).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   await page.screenshot({ path: ".codex-tmp/finder-table-mobile.png" });
   await dock.getByRole("button", { name: "Return to cards", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Filters & sites" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(page.locator('[data-finder-view="cards"]')).toBeFocused();
   await page.getByText("Sources & coverage", { exact: true }).click();
   await expect(page.getByText("Last viewport response", { exact: true })).toBeVisible();
   await expect(
@@ -561,6 +566,7 @@ test("legacy workspaces and dormant reports redirect into the focused workflow",
 test("Sites remains usable without horizontal page overflow on mobile", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/power-finder?lat=52.52&lng=13.405&mw=55&projectType=data_centre");
+  await page.getByRole("button", { name: "Filters & sites" }).click();
   await expect(page.getByText(/candidate site-to-node matches/i).first()).toBeVisible({
     timeout: 15_000,
   });
@@ -1032,6 +1038,8 @@ test("selected candidates remain highlighted independently of the node layer", a
 test("Finder controls and comparison remain usable on a narrow viewport", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto("/power-finder?lat=52.31&lng=13.36&mw=50");
+  await expect(page.locator("#finder-controls")).toBeHidden();
+  await page.getByRole("button", { name: "Filters & sites" }).click();
   await expect(page.getByRole("button", { name: "Screening brief" })).toBeVisible();
   await expect(page.getByRole("application", { name: /Interactive grid/ })).toBeVisible();
   const candidates = page.getByRole("button", { name: /Show .* on map, .*\/100/ });
@@ -1255,7 +1263,9 @@ test("saved searches reopen the public brief and explicit map configuration", as
   await page.screenshot({ path: ".codex-tmp/exploration-saved-desktop.png" });
   await link.click();
   await expect(page).toHaveURL(/resultsView=assets/);
-  await page.getByText("Saved searches on this device", { exact: true }).click();
+  const savedSummary = page.getByText("Saved searches on this device", { exact: true });
+  if (!(await savedSummary.evaluate((element) => element.closest("details")?.open)))
+    await savedSummary.click();
   await page.getByRole("button", { name: "Delete saved search Berlin 55 MW", exact: true }).click();
   await expect(page.getByRole("link", { name: "Berlin 55 MW", exact: true })).toHaveCount(0);
 });
@@ -1267,7 +1277,9 @@ test("infrastructure table fits mobile dark theme and discovery retains criteria
   await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(() => localStorage.setItem("gridpulse-theme", "dark"));
   await page.goto("/power-finder?site=none&resultsView=assets");
+  await expect(page.locator(".finder-mobile-ready")).toBeVisible();
   const dock = page.getByRole("region", { name: "Infrastructure records", exact: true });
+  await expect(dock).toBeVisible();
   await dock.scrollIntoViewIfNeeded();
   await expect(dock.getByRole("button", { name: /Inspect infrastructure/ }).first()).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(
@@ -1280,12 +1292,18 @@ test("infrastructure table fits mobile dark theme and discovery retains criteria
     .scrollIntoViewIfNeeded();
   await page.screenshot({ path: ".codex-tmp/exploration-infrastructure-mobile.png" });
   await dock.getByRole("button", { name: "Return to cards", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Filters & sites" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(page.locator('[data-finder-view="cards"]')).toBeFocused();
   await page.getByRole("button", { name: /Discover locations/ }).click();
   await page
     .getByRole("combobox", { name: "Ranking strategy", exact: true })
     .selectOption("energy");
   await page.getByRole("combobox", { name: "Number of results", exact: true }).selectOption("20");
   await page.reload();
+  await page.getByRole("button", { name: "Filters & sites" }).click();
   await page.getByText("Review discovery criteria", { exact: true }).click();
   await expect(page.getByRole("combobox", { name: "Ranking strategy", exact: true })).toHaveValue(
     "energy",

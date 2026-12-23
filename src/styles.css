@@ -1463,3 +1463,6 @@
   background-size: 60px 60px;
   animation: grid-drift 40s linear infinite;
 }
+
+/* Mobile-only controls are hidden before the conditional stylesheet loads. */
+.finder-mobile-heading, .finder-mobile-map-return { display: none; }

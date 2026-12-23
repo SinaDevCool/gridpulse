@@ -72,7 +72,7 @@ test("chart clicks select an interval and keyboard controls remain available", a
   await expect(page.locator(".power-flow-card")).toBeVisible();
 });
 
-for (const width of [390, 1440])
+for (const width of [390, 412, 1440])
   test(`battery workspace, expanded data and reserve fit ${width}px`, async ({ page }, info) => {
     test.setTimeout(90000);
     await page.setViewportSize({ width, height: 1000 });
@@ -121,6 +121,12 @@ for (const width of [390, 1440])
     await page.getByText("Assessment context", { exact: true }).click();
     await page.getByText("View Full Interval Data", { exact: true }).click();
     await expect(page.locator(".battery-table-scroll tbody tr")).toHaveCount(96);
+    if (width < 760) {
+      const table = page.locator(".battery-table-scroll");
+      expect(await table.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
+      await table.evaluate((element) => { element.scrollLeft = element.scrollWidth; });
+      expect(await table.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0);
+    }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );
