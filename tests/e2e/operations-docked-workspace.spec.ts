@@ -56,7 +56,22 @@ for (const width of [390, 768, 1024, 1280, 1440, 2560]) {
       );
       const content = await page.locator(".ops-canvas-content").boundingBox();
       expect(content!.width).toBeGreaterThan(300);
-      expect(content!.y + content!.height).toBeLessThanOrEqual(900);
+      if (width <= 760) {
+        // Phones scroll through the workspace rather than a nested canvas.
+        await page.locator(".ops-canvas-content").evaluate((element) =>
+          element.scrollIntoView({ block: "end" }),
+        );
+        await expect.poll(async () => {
+          const end = await page.locator(".ops-canvas-content").boundingBox();
+          return end!.y + end!.height;
+        }).toBeLessThanOrEqual(901);
+        await expect(page.locator(".ops-canvas-toolbar")).toBeInViewport();
+        await page.locator(".ops-canvas-content").evaluate((element) =>
+          element.scrollIntoView({ block: "start" }),
+        );
+      } else {
+        expect(content!.y + content!.height).toBeLessThanOrEqual(900);
+      }
     }
     if (width < 1100) {
       await page.getByRole("button", { name: "Show panel", exact: true }).click();
