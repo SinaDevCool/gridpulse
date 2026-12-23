@@ -1,0 +1,30 @@
+# Reviewed operator-agent calculation bridge: private-runtime qualification only
+
+This bridge is an offline-qualified client integration around the existing analytical job APIs, not a second solver or queue. Do not enable a production action merely because a provider returns a suggestion or a generic health response enumerates schemas.
+
+## Existing execution path
+
+| Review action | Endpoint | Stored job type |
+|---|---|---|
+| Alternative/reoptimized or frozen-plan comparison | POST /v1/jobs/facility-experiment | facility_historical_replay |
+| Fixed-schedule accounting (energy-only v1 or reviewed tariff v2) | POST /v1/jobs/facility-accounting | facility_historical_replay |
+| Independent or common-command uncertainty | POST /v1/jobs/facility-uncertainty | facility_uncertainty |
+| Chronological shadow (model replay, not measured dispatch) | POST /v1/jobs/rolling-facility-plan | rolling_facility_plan |
+
+The general authenticated API (`grid_data.api.app:app`, e.g. existing Dockerfile CMD) implements these routes in `routers/facility.py` and uses `JobSubmission.create`'s durable owner/job-type/payload fingerprint deduplication. Experiments and accounting reconstruct the immutable baseline from an owner-scoped job ID/result fingerprint rather than accepting a replacement plan. The matching canonical worker path is `grid_data.api.worker` with repeated explicit `--job-type facility_historical_replay --job-type facility_uncertainty --job-type rolling_facility_plan` after verification of claim scope, qualified capacity engine, owner-scoped store, and guards. The existing `jobs/isolated_facility.py` runs the corresponding Fullb application function inside a bounded child with lease/cancellation checkpoints and wall-clock limit; the result is persisted by the existing queue. This is a feasible code path, not proof of any active compatible production or staging service.
+
+**Current free/public/staged runtime is not compatible.** Public/core `free_milp.py` uses worker `SCOPE = ("facility_plan",)` and its route wrapper restricts submission to facility-plan. The staged Fullb PR #8 wrapper likewise admits only facility-plan POST and job GET/cancel. The generic `GET /health` advertises canonical schemas, not the actual route allowlist or worker scope. Neither wrapper may be silently opened or its existing memory/resource gate altered.
+
+Before enabling any private action, qualify a separately reviewed private staging candidate with an exact engine/core image, authorized access, explicit admission and scope for those three job types, authenticated owner-scoped history, validated request budgets, actual lease/cancel/recovery probes, stable payload and result fingerprints, resource estimates and runtime limits, and terminal failed/cancelled/timeout behavior. Only an independently verified service capability response/configuration may populate each per-kind boolean plus the exact supported job types and request schemas. Missing or unsupported capability fails closed. Production enablement requires private runtime qualification and explicit rollout authorization; no new paid service or relaxed free-resource gate is assumed.
+
+## Bridge API and authorization
+
+`src/features/operations/copilot/reviewed-agent-calculation.ts` exports typed wrappers for existing request schemas, `prepareAgentCalculation`, `submitReviewedAgentCalculation`, `recoverReviewedAgentCalculation`, `cancelReviewedAgentCalculation`, `existingAgentCalculationApi`, and an injectable CAS journal (in-memory implementation for current view/test). The authenticated caller supplies the current owner and exact accepted baseline job/result/facility. Preparation loads and verifies the owned baseline, checks request bounds and scope, and produces a digest of context plus request. User-facing review must display the actual requested changes, constraints, timing/evidence basis and complete tariff values; the review digest is a stale-review check, not a replacement for server authorization. Only deliberate approval of that exact digest permits submission. The proposal provider has no submission tool and cannot create approval. The existing authenticated API remains the ownership authority.
+
+The execution adapter denies public mode, never submits a physical action and never retries a lost reply. The journal must be shared across the active owner-scoped review lifecycle. A persisted owner-scoped CAS journal is an integration gate for durable browser reload recovery; do not persist site payloads in globally shared local storage. A failed/unknown POST stays attempted: recover by exact unique job input, owner, job type, baseline, ID and fingerprint. Ambiguous/missing history remains unresolved, not a reason to submit again. Server fingerprint dedupe independently protects exact repeated requests. Cancellation requires explicit confirmation of a known exact job and only applies to queued/running jobs. Terminal results pass their canonical schemas and exact server input fingerprint, request-specific identity checks, and no-dispatch declarations; incomplete/cancelled/unknown cases cannot be promoted to accepted calculations.
+
+Uncertainty and chronological requests preserve the baseline plan, allow only a reviewed bounded solver time budget and up to four scenarios/windows; windows align to baseline intervals with evidence available by cutoff. Shadow revisions are model replay, not actual facility operation; fixed-plan stress is not reoptimization, and reviewed tariff outputs are not a full bill or guaranteed savings.
+
+## Verification
+
+Deterministic offline fixture tests cover owner/facility/capability denial, exact digest approval, no duplicate POST and lost-response recovery, foreign/missing job rejection, explicit cancel, uncertainty bounds, exact chronology, immutable base, accounting full horizon and returned result validation. No job was submitted to any running service. Existing public review forms remain separate and no new private execution action is enabled on the free runtime. A live private-runtime end-to-end job and integration with authenticated UI approval/journal remain staging release gates.

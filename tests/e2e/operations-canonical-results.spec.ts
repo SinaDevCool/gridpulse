@@ -112,6 +112,16 @@ test("MILP charts retain physical SOC, geometry and shared keyboard/pointer insp
   const questionInput = chat.getByRole("textbox", { name: "Your question", exact: true });
   await expect(copilot).toBeVisible();
   await expect(copilot.getByRole("button", { name: "Conversation", exact: true })).toHaveAttribute("aria-pressed", "true");
+  const workflows = copilot.getByRole("navigation", { name: "Copilot views" });
+  await workflows.getByRole("button", { name:"Today", exact:true }).click();
+  await expect(copilot.getByRole("region", {name:"Facility and plan context"})).toContainText("Accepted model result");
+  await workflows.getByRole("button", {name:"Investigate",exact:true}).click();
+  await copilot.getByRole("button", {name:"When is battery reserve lowest?",exact:true}).click();
+  await expect(questionInput).toHaveValue("When is battery reserve lowest?");
+  expect(conversations).toBe(0);
+  await questionInput.fill("");
+  await expect(result).toHaveAttribute("data-assessment-id","a".repeat(64));
+
   await copilot.getByRole("button", { name: "Close copilot", exact: true }).click();
   await expect(launcher).toBeFocused();
   await launcher.click();
@@ -615,4 +625,164 @@ test("offline evidence review explains invalid files and supports clearing and s
     expect((await new AxeBuilder({ page }).include(".ops-offline-review").analyze()).violations).toEqual([]);
     await review.screenshot({ path: `test-results/offline-review-mobile-${theme}.png` });
   }
+});
+
+test("operator copilot starts before a plan with honest evidence and no implicit solve", async ({ page }) => {
+  let solves = 0;
+  let privateReads = 0;
+  await page.route("**/v1/jobs/**", route => { if (route.request().method() === "POST") solves++; return route.abort(); });
+  await page.route("**/api/operations/conversation", route => { privateReads++; return route.abort(); });
+  for (const width of [360, 390, 430, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/operations");
+    await expect(page.getByRole("button", { name: /^(Show|Hide) panel/ })).toBeEnabled();
+    const open = page.getByRole("button", { name: "Plan copilot", exact: true });
+    if (process.env.GRIDPULSE_TEST_MILP_REQUIRED === "1") await expect(open).toBeVisible();
+    else test.skip(!(await open.isVisible()), "MILP facility copilot is disabled in this fixture");
+    await open.click();
+    const dialog = page.getByRole("dialog", { name: "Plan copilot", exact: true });
+    const nav = dialog.getByRole("navigation", { name: "Copilot views" });
+    await expect(nav.getByRole("button", { name: "Today", exact: true })).toHaveAttribute("aria-pressed","true");
+    await expect(dialog.getByRole("region", { name: "Facility and plan context" })).toContainText("No accepted plan yet");
+    await expect(dialog.getByRole("region", { name: "Source readiness" })).toContainText("Forecast");
+    await expect(dialog.getByRole("region", { name: "Source readiness" })).toContainText("Missing");
+    await expect(dialog.getByRole("region", { name: "Source readiness" })).toContainText("No dispatch authority");
+    await nav.getByRole("button", { name: "Compare", exact: true }).click();
+    await expect(dialog.getByRole("button", { name: "What if we reduced battery energy?" })).toBeDisabled();
+    await nav.getByRole("button", { name: "Handover", exact: true }).click();
+    await expect(dialog.getByRole("button", { name: "Review and export plan brief", exact: true })).toBeDisabled();
+    await nav.getByRole("button", { name: "Today", exact: true }).click();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    for(const button of await nav.getByRole("button").all()){
+      const box = (await button.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x+box.width).toBeLessThanOrEqual(width+1);
+      expect(box.height).toBeGreaterThanOrEqual(40);
+    }
+    await page.screenshot({path:"test-results/operator-copilot-home-"+width+".png"});
+    await page.keyboard.press("Escape");
+    await expect(open).toBeFocused();
+    await open.click();
+    await dialog.getByRole("button", { name: "Open evidence inputs", exact: true }).click();
+    await expect(dialog).not.toBeVisible();
+    await expect(page.locator("#operations-inputs")).toBeVisible();
+    await expect(page.locator(".ops-evidence-section")).toHaveAttribute("open","");
+  }
+  expect(solves).toBe(0);
+  expect(privateReads).toBe(0);
+});
+
+test("qualified private operator fixture reads references and requires exact reviewed comparison", async ({ page }) => {
+  test.skip(process.env.GRIDPULSE_TEST_AGENT_PRIVATE !== "1", "Requires explicit qualified private fixture build; never a public release capability claim");
+  test.setTimeout(60_000);
+  const ownerId="00000000-0000-4000-8000-000000000002";
+  const facilityId="00000000-0000-4000-8000-000000000004";
+  const experimentId="00000000-0000-4000-8000-000000000003";
+  const token=`e30.${Buffer.from(JSON.stringify({ role:"authenticated", sub:ownerId, exp:4102444800 })).toString("base64url")}.fixture`;
+  await page.addInitScript(({token,ownerId}) => {
+    localStorage.setItem("sb-browser-fixture-auth-token",JSON.stringify({
+      access_token:token, refresh_token:"fixture", expires_at:4102444800, expires_in:3600, token_type:"bearer",
+      user:{id:ownerId,role:"authenticated",aud:"authenticated",is_anonymous:false}
+    }));
+  },{token,ownerId});
+  let request:FacilityPlanRequest;
+  let privateReads=0, baselineSubmissions=0, experimentSubmissions=0, complete=false;
+  let submitted:Record<string,unknown>|null=null;
+  await page.route("**/v1/jobs?*", route=>route.fulfill({json:submitted ? [submitted] : []}));
+  await page.route("**/v1/jobs/**",async route=>{
+    const url=new URL(route.request().url());
+    const method=route.request().method();
+    if(method==="POST" && url.pathname.endsWith("/facility-plan")){
+      baselineSubmissions++;request=route.request().postDataJSON() as FacilityPlanRequest;
+      return route.fulfill({json:{job_id:canonicalMilpJob(request).id,status:"queued"}});
+    }
+    const base=canonicalMilpJob(request);
+    if(method==="POST" && url.pathname.endsWith("/facility-experiment")){
+      experimentSubmissions++;
+      const body=route.request().postDataJSON();
+      submitted={...base,id:experimentId,job_type:"facility_historical_replay",status:"queued",result_payload:null,
+        input_payload:{schema_version:body.schema_version,facility_plan:request,baseline:base.result_payload,cases:body.cases}};
+      return route.fulfill({json:{job_id:experimentId,status:"queued"}});
+    }
+    if(url.pathname.endsWith(experimentId)&&submitted){
+      const cases=(submitted.input_payload as {cases:{case_id:string;mode:string}[]}).cases;
+      return route.fulfill({json:complete?{...submitted,status:"succeeded",result_payload:{
+        schema_version:"gridpulse-facility-experiment-result-v1",engine_version:"browser-test-fixture",input_fingerprint:base.input_fingerprint,
+        result_fingerprint:"b".repeat(64),baseline_result_fingerprint:base.result_payload.result_fingerprint,
+        scenario_basis:"assumed_not_calibrated_probability",capacity_claim:false,automatic_live_dispatch_authorized:false,
+        cases:cases.map(item=>({case_id:item.case_id,mode:item.mode,status:"completed",accepted:true,peak_import_mw:51}))
+      }}:submitted});
+    }
+    if(url.pathname.endsWith(base.id)) return route.fulfill({json:base});
+    return route.abort();
+  });
+  await page.route("**/api/operations/conversation",async route=>{
+    expect(route.request().headers().authorization).toBe("Bearer "+token);
+    const input=route.request().postDataJSON();
+    if(input.version==="operations-agent-v1"){
+      privateReads++;
+      expect(input.facilityId).toBe(facilityId);
+      expect(input.allowQuestionPlanning).toBe(false);
+      expect(input.previousTools).toEqual(privateReads === 1 ? undefined : ["status"]);
+      return route.fulfill({json:{version:"operations-agent-v1",facilityId,generatedAt:"2026-09-26T00:00:00Z",
+        window:{start:"2026-09-25T00:00:00Z",end:"2026-09-26T00:00:00Z"},mode:"read_only",planner:"deterministic",
+        claims:[{id:"current",text:"A measured import record is available; forecast not supplied.",referenceIds:["meter","missing"]}],
+        references:[{id:"meter",kind:"measured",label:"Facility import",source:"Qualified fixture meter",observedAt:"2026-09-25T23:45:00Z",value:42,unit:"MW"},
+          {id:"missing",kind:"missing",label:"Accepted forecast",source:"No record",value:null}],
+        trace:[{tool:"status",status:"ok",referenceIds:["meter","missing"]}],limitations:["Fixture, read only."]}});
+    }
+    const base=canonicalMilpJob(request);
+    const assessment=selectCanonicalPresentation(base,request);
+    const query:ConversationQuery={intent:"what_if",workloadId:null,start:null,end:null,focus:"selected",definition:"none"};
+    const answer=answerConversation(assessment,conversationRequestSchema.parse(input),query,{model:"browser-fixture",responseId:null,usage:null});
+    const {compileExperimentProposal}=await import("../../src/features/operations/copilot/experiment-proposal");
+    answer.proposal=await compileExperimentProposal(assessment,base.id,{mode:"alternative",changes:[{field:"import_limit_mw",asset_id:null,operation:"set",value:90,unit:"MW"}]});
+    return route.fulfill({json:conversationResponseSchema.parse(answer)});
+  });
+  await page.setViewportSize({width:390,height:844});
+  await page.goto("/operations");
+  const launcher=page.getByRole("button",{name:"Plan copilot",exact:true});
+  await launcher.click();
+  const dialog=page.getByRole("dialog",{name:"Plan copilot",exact:true});
+  await dialog.getByLabel("Facility identifier").fill(facilityId);
+  await dialog.getByRole("button",{name:"Read facility evidence",exact:true}).click();
+  const evidence=dialog.getByRole("region",{name:"Facility agent evidence"});
+  await expect(evidence).toContainText("42 MW");
+  await expect(evidence).toContainText("Missing");
+  await evidence.getByRole("button",{name:"Inspect 2 supporting reference(s)",exact:true}).click();
+  await evidence.getByText("Tool trace · 1 steps",{exact:true}).click();
+  await expect(evidence.getByRole("button",{name:"Inspect tool references",exact:true})).toBeVisible();
+  expect(privateReads).toBe(1);expect(baselineSubmissions).toBe(0);
+  await dialog.getByLabel("Facility question").fill("What about the last interval?");
+  await dialog.getByRole("button",{name:"Read facility evidence",exact:true}).click();
+  await expect(dialog.getByText("Previous facility investigations · 1",{exact:true})).toBeVisible();
+  expect(privateReads).toBe(2);
+  await dialog.getByLabel("Facility identifier").fill("");
+  await expect(dialog.getByRole("region",{name:"Facility agent evidence"})).toHaveCount(0);
+  await dialog.getByRole("button",{name:"Open planning inputs",exact:true}).click();
+  await page.getByRole("button",{name:"Optimise plan",exact:true}).click();
+  await expect(page.locator("[data-assessment-id]")).toHaveAttribute("data-assessment-id","a".repeat(64));
+  if(await page.locator("dialog#operations-inputs").isVisible()) await page.keyboard.press("Escape");
+  await launcher.click();
+  const nav=dialog.getByRole("navigation",{name:"Copilot views"});
+  await nav.getByRole("button",{name:"Conversation",exact:true}).click();
+  await dialog.getByRole("textbox",{name:"Your question",exact:true}).fill("What if import limit to 90 MW?");
+  await dialog.getByRole("button",{name:"Ask",exact:true}).click();
+  await expect(dialog.getByText("Review the proposed exact change in Compare or Review before calculating.",{exact:true})).toBeVisible();
+  await nav.getByRole("button",{name:"Compare",exact:true}).click();
+  const review=dialog.getByRole("region",{name:"Reviewed separate calculation"});
+  await review.getByRole("button",{name:"Prepare exact review",exact:true}).click();
+  const submit=review.getByRole("button",{name:"Submit reviewed calculation",exact:true});
+  await expect(submit).toBeDisabled(); expect(experimentSubmissions).toBe(0);
+  await review.getByRole("checkbox",{name:"Confirm this exact separate calculation",exact:true}).check();
+  await submit.click();
+  await expect(review).toContainText(experimentId);
+  await review.getByRole("button",{name:"Check / recover existing calculation",exact:true}).click();
+  await expect(review).toContainText("Status: queued");
+  complete=true;
+  await review.getByRole("button",{name:"Check / recover existing calculation",exact:true}).click();
+  await expect(review).toContainText("Result identity verified against reviewed request and baseline.");
+  await expect(review).toContainText("Modelled peak 51 MW");
+  expect(experimentSubmissions).toBe(1);expect(baselineSubmissions).toBe(1);
+  await expect(page.locator("[data-assessment-id]")).toHaveAttribute("data-assessment-id","a".repeat(64));
 });

@@ -1,8 +1,5 @@
-import { PrivateAnalysisReview } from "./copilot/PrivateAnalysisReview";
 import { GermanPlanningInputs } from "./configuration/GermanPlanningInputs";
 import { defaultGermanPlanning } from "./german-planning";
-import { AccountingReview } from "./copilot/AccountingReview";
-import { AlternativePlanReview } from "./copilot/AlternativePlanReview";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { SYNTHETIC_RESOLUTION_LABEL } from "./synthetic-milp-request";
 import { useNavigate } from "@tanstack/react-router";
@@ -35,12 +32,8 @@ import { WorkloadEvidenceProvider } from "./WorkloadEvidenceProvider";
 import { stableOperationsJson } from "@/lib/operations-request";
 import { selectCanonicalPresentation } from "./canonical-presentation";
 import { CanonicalAssessmentView } from "./CanonicalAssessmentView";
-import { PlanCopilot } from "./copilot/PlanCopilot";
-import { usePlanCopilot } from "./copilot/use-plan-copilot";
-import { usePlanConversation } from "./copilot/use-plan-conversation";
-import { PlanConversation } from "./copilot/PlanConversation";
-import { contextLabel } from "./copilot/conversation-presentation";
 import type { CopilotNavigation } from "./copilot/conversation-contracts";
+import { OperatorCopilot } from "./copilot/OperatorCopilot";
 import { useMilpCalculation } from "./hooks/use-milp-calculation";
 export type { OperationsView } from "./view-contracts";
 
@@ -92,11 +85,6 @@ function OperationsDashboardContent({ view, window, mode }: Props) {
   const [canonicalWorkload, setCanonicalWorkload] = useState<string | null>(null);
   const canonicalCurrent = canonical && !draft.dirty && !planningDirty && canonical.scenarioIdentity === stableOperationsJson(appliedPlanning.enabled ? { scenario, planning: appliedPlanning } : scenario);
   const chatContext: CopilotNavigation = { view, timestamp: canonicalTime || null, workloadId: canonicalWorkload };
-  const conversation = usePlanConversation(canonical?.jobId,
-    canonical?.assessment.projected.identity.resultFingerprint ?? "", !!canonicalCurrent, chatContext);
-  const copilot = usePlanCopilot({ jobId: canonical?.jobId,
-    fingerprint: canonical?.assessment.projected.identity.resultFingerprint ?? "", current: !!canonicalCurrent,
-    experimentJobId: conversation.experimentJobId });
   const [copilotOpen, setCopilotOpen] = useState(false);
   const copilotTrigger = useRef<HTMLButtonElement>(null);
   const [inspection, setInspection] = useState<CopilotNavigation | null>(null);
@@ -242,7 +230,7 @@ function OperationsDashboardContent({ view, window, mode }: Props) {
                     </span>
                   ) : null}
                 </button>
-                {showMilp && canonical ? <button ref={copilotTrigger} className="secondary-button ops-copilot-trigger" type="button"
+                {milpEnabled ? <button ref={copilotTrigger} className="secondary-button ops-copilot-trigger" type="button"
                   aria-controls="plan-copilot" aria-expanded={copilotOpen} onClick={() => setCopilotOpen(value => !value)}>Plan copilot</button> : null}
               </header>
             </div>
@@ -322,14 +310,8 @@ function OperationsDashboardContent({ view, window, mode }: Props) {
                 <AssessmentRecord fullModel={fullModel} assessmentIdentity={assessmentIdentity} />
               ) : null}
             </div>
-            {showMilp && canonical ? <PlanCopilot state={copilot} jobId={canonical.jobId} current={!!canonicalCurrent}
-              open={copilotOpen} onClose={closeCopilot} context={<>{contextLabel(chatContext, canonical.assessment.points.find(point => point.timestamp === canonicalTime)?.endTimestamp)}{canonicalWorkload ? <strong>{String(canonical.assessment.request.workloads.find(job => job.workload_id === canonicalWorkload)?.name ?? canonicalWorkload)}</strong> : null}</>}
-              onNavigate={nextView => inspectCopilot({ view: nextView, timestamp: null, workloadId: null })}>
-              <PlanConversation alternative={<><PrivateAnalysisReview key={`private-analysis:${canonical.assessment.projected.identity.resultFingerprint}`} baseline={canonical.assessment} enabled={!!canonicalCurrent && !!conversation.turns.at(-1)?.answer.analysisCapabilities?.uncertainty} /><AccountingReview key={`accounting:${canonical.assessment.projected.identity.resultFingerprint}`} baseline={canonical.assessment} jobId={canonical.jobId} enabled={!!canonicalCurrent && !!conversation.turns.at(-1)?.answer.capabilities?.some(cap => cap.intent === "accounting" && cap.available) && !!conversation.turns.at(-1)?.answer.resolvedQueries?.some(query => query.intent === "accounting")} /><AlternativePlanReview key={`${canonical.assessment.projected.identity.resultFingerprint}:${conversation.turns.at(-1)?.answer.proposal?.digest ?? "manual"}`}
-                proposal={conversation.turns.at(-1)?.answer.proposal} exactAvailable={conversation.turns.at(-1)?.answer.capabilities?.some(cap => cap.intent === "what_if" && cap.available)}
-                scenario={scenario} baseline={canonical.assessment} baselineJobId={canonical.jobId} onExperiment={conversation.selectExperiment} enabled={!!canonicalCurrent && conversation.turns.at(-1)?.answer.kind === "requires_calculation"} /></>} active={copilotOpen} state={conversation} enabled={!!canonicalCurrent} context={chatContext}
-                identity={`${canonical.jobId}:${canonical.assessment.projected.identity.resultFingerprint}`} onNavigate={inspectCopilot} />
-            </PlanCopilot> : null}
+            {milpEnabled ? <OperatorCopilot scenario={scenario} canonical={canonical} mode={mode} current={showMilp && !!canonicalCurrent}
+              open={copilotOpen} onClose={closeCopilot} onInputs={openInputs} context={chatContext} onNavigate={inspectCopilot} /> : null}
           </div>
         </main>
       </InputPanelContext.Provider>
