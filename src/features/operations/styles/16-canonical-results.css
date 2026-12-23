@@ -438,6 +438,9 @@
   .ops-control-layout .operations-v2-chart-card { min-width: 0; max-width: 100%; padding-inline: 10px; }
   .ops-control-layout :is(.ops-canonical-summary, .ops-margin-pair, .ops-brief-sections, .canonical-compute-interval, .canonical-compute-outcome, .ops-operating-summary, .ops-model-check-list) { grid-template-columns: minmax(0, 1fr); }
   .ops-control-layout :is(.ops-canonical-obligation-table, .canonical-compute-table, .ops-margin-table-wrap, .table-wrap) { max-width: 100%; overflow-x: auto; }
+  /* Keep the expanded interval table scrollable inside its own grid track. */
+  .battery-inspection-actions { grid-template-columns: minmax(0, 1fr); }
+  .battery-inspection-actions > details { min-width: 0; }
   .ops-control-layout :is(.ops-milp-status, .ops-service-status, .ops-context-summary, .ops-canonical-summary, .canonical-compute-outcome) { overflow-wrap: anywhere; }
   .ops-control-layout :is(.ops-input-trigger, .ops-copilot-trigger, .primary-button, .secondary-button) { min-height: 44px; white-space: normal; }
   .ops-input-drawer { width: 100%; max-width: 100%; height: 100dvh; max-height: 100dvh; margin: 0; border: 0; }
