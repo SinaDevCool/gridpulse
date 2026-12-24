@@ -50,7 +50,7 @@ test("production artifact rejects staging bindings and leaked client credentials
     await rm(root, { recursive: true, force: true });
   }
 });
-test("production binds a qualified reader after live policy and publishes the sealed artifact", async () => {
+test("production qualifies and publishes reader secrets with the sealed artifact after live policy", async () => {
   const { load } = createRequire(import.meta.url)("js-yaml");
   const production = load(await readFile(".github/workflows/deploy-cloudflare.yml", "utf8"));
   const staging = load(await readFile(".github/workflows/deploy-staging.yml", "utf8"));
@@ -60,17 +60,18 @@ test("production binds a qualified reader after live policy and publishes the se
   }
   const steps = production.jobs.publish.steps;
   const guard = steps.findIndex((s) => s.run === "node scripts/release-guard.mjs");
-  const bind = steps.findIndex((s) => s.run === "node scripts/bind-neon-finder-secret.mjs");
+  const bind = steps.findIndex((s) => s.run === "node scripts/publish-qualified-worker.mjs");
   const deploy = steps.findIndex((s) => s.name === "Publish the validated artifact");
-  assert.ok(guard >= 0 && bind > guard && deploy > bind);
+  assert.ok(guard >= 0 && bind > guard && deploy === bind);
   assert.equal(steps[bind].env.FINDER_DEPLOYMENT_ENVIRONMENT, "production");
   assert.equal(production.jobs.publish.environment, "production");
   assert.ok(
     steps
-      .slice(bind + 1, deploy)
+      .slice(guard + 1, deploy)
       .some((s) => s.run === "node scripts/candidate-artifact.mjs verify"),
   );
   assert.ok(!steps.some((s) => s.run?.includes("npm run build")));
   const rollback = steps.find((s) => s.run === "node scripts/rollback-finder-worker.mjs");
-  assert.match(rollback.if, /failure\(\).*publish_worker.outcome == 'success'/);
+  assert.match(rollback.if, /failure\(\).*publish_worker.outcome == 'success'.*publish_worker.outcome == 'failure'/);
+  assert.match(rollback.if, /hashFiles\('.release-state\/production-previous.json'\)/);
 });
