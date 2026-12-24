@@ -10,6 +10,10 @@ on:
         description: Approved change or incident reference
         required: true
         type: string
+      expected_sha:
+        description: Optional exact main SHA for an automated release request
+        required: false
+        type: string
 permissions:
   contents: read
 jobs:
@@ -25,6 +29,7 @@ jobs:
       - run: node scripts/check-release-input.mjs
         env:
           CHANGE_REFERENCE: ${{ inputs.change_reference }}
+          EXPECTED_RELEASE_SHA: ${{ inputs.expected_sha }}
   validate:
     needs: preflight
     uses: ./.github/workflows/validate-candidate.yml

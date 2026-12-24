@@ -6,6 +6,10 @@ on:
         description: Change or rehearsal reference
         required: true
         type: string
+      expected_sha:
+        description: Optional exact main SHA for an automated release request
+        required: false
+        type: string
 permissions:
   contents: read
 concurrency:
@@ -24,6 +28,7 @@ jobs:
       - run: node scripts/check-release-input.mjs
         env:
           CHANGE_REFERENCE: ${{ inputs.change_reference }}
+          EXPECTED_RELEASE_SHA: ${{ inputs.expected_sha }}
   validate:
     needs: preflight
     if: ${{ github.ref == 'refs/heads/main' }}
@@ -131,3 +136,7 @@ jobs:
       - name: Verify staging serves the exact deployed commit
         run: |
           node --input-type=module -e 'let matched=false; for(let attempt=0;attempt<12;attempt++){const r=await fetch("https://staging.gridpulseinsights.com/operations",{cache:"no-store",signal:AbortSignal.timeout(15000)}); const html=await r.text(); if(r.ok && html.includes(`name="gridpulse-build" content="${process.env.GITHUB_SHA}"`)){matched=true;break;} await new Promise(resolve=>setTimeout(resolve,5000));} if(!matched) throw new Error("Staging build does not match validated candidate");'
+      - name: Record current release policy for separate reviewed migrations
+        run: node scripts/report-release-freezes.mjs
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_POLICY_READ_TOKEN }}
