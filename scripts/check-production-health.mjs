@@ -1,10 +1,12 @@
+import { pathToFileURL } from "node:url";
 import { registryTileMinimum } from './health-policy.mjs';
+import { runHealthChecks } from "./health-check-runner.mjs";
 const baseUrl = (process.env.GRIDPULSE_HEALTH_BASE_URL ?? "https://gridpulseinsights.com").replace(
   /\/$/,
   "",
 );
 const registryMinimum = registryTileMinimum(baseUrl, process.env.GRIDPULSE_HEALTH_PROFILE);
-const checks = [
+export const productionHealthChecks = (baseUrl, registryMinimum) => [
   {
     name: "public-home",
     url: `${baseUrl}/`,
@@ -73,6 +75,7 @@ const checks = [
   },
   {
     name: "public-grid-vector-tile",
+    retryTransientTileGet: true,
     timeoutMs: 30_000,
     url: `${baseUrl}/api/power-finder/tile/8/137/84?content=grid&generation=false&storage=false`,
     expectedStatus: 200,
@@ -85,6 +88,7 @@ const checks = [
   },
   {
     name: "public-registry-vector-tile",
+    retryTransientTileGet: true,
     timeoutMs: 30_000,
     url: `${baseUrl}/api/power-finder/tile/8/137/84?content=registry`,
     expectedStatus: 200,
@@ -299,51 +303,18 @@ const checks = [
   { name: "assessments-disabled", url: `${baseUrl}/assessments/new`, expectedStatus: 404 },
 ];
 
-const results = [];
-let failed = false;
-
-for (const check of checks) {
-  const startedAt = performance.now();
-  try {
-    const response = await fetch(check.url, {
-      ...check.options,
-      headers: check.options?.headers ?? check.headers,
-      redirect: "follow",
-      signal: AbortSignal.timeout(check.timeoutMs ?? 20_000),
-    });
-    if (response.status !== check.expectedStatus) {
-      throw new Error(`expected HTTP ${check.expectedStatus}, received ${response.status}`);
-    }
-    if (check.validate) await check.validate(response);
-    results.push({
-      name: check.name,
-      status: "pass",
-      http_status: response.status,
-      elapsed_ms: Math.round(performance.now() - startedAt),
-    });
-  } catch (error) {
-    failed = true;
-    results.push({
-      name: check.name,
-      status: "fail",
-      elapsed_ms: Math.round(performance.now() - startedAt),
-      error: error instanceof Error ? error.message : String(error),
-    });
-  }
+export async function checkProductionHealth(options = {}) {
+  const results = await runHealthChecks(productionHealthChecks(baseUrl, registryMinimum), options);
+  return {
+    checked_at: new Date().toISOString(),
+    base_url: baseUrl,
+    registry_data_qualified: registryMinimum > 0,
+    ...results,
+  };
 }
 
-console.log(
-  JSON.stringify(
-    {
-      checked_at: new Date().toISOString(),
-      base_url: baseUrl,
-      registry_data_qualified: registryMinimum > 0,
-      status: failed ? "fail" : "pass",
-      checks: results,
-    },
-    null,
-    2,
-  ),
-);
-
-if (failed) process.exitCode = 1;
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const report = await checkProductionHealth();
+  console.log(JSON.stringify(report, null, 2));
+  if (report.status === "fail") process.exitCode = 1;
+}

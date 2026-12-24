@@ -28,6 +28,13 @@ create table if not exists finder_public.features (
   primary key(snapshot_id,kind,id)
 );
 create index if not exists finder_features_geometry_idx on finder_public.features using gist(geometry);
+-- Grid tiles must exclude the much larger registry family at the spatial index.
+create index if not exists finder_features_grid_geometry_idx on finder_public.features using gist(geometry)
+ where kind in ('node','line','industrial_site');
+-- At z<9 the existing visibility rules always exclude grid nodes and lines below 110 kV.
+create index if not exists finder_features_grid_overview_geometry_idx on finder_public.features using gist(geometry)
+ where kind in ('node','line','industrial_site')
+ and (kind='industrial_site' or coalesce((properties->>'max_voltage_kv')::double precision,0)>=110);
 create table if not exists finder_public.batches (
   snapshot_id text not null references finder_public.snapshots(id),
   batch_id text not null,
@@ -159,7 +166,8 @@ $$;
 
 create or replace function finder_public.tile(z integer,x integer,y integer,registry boolean,g boolean,t boolean)
 -- No dynamic SQL; active snapshot only; raw feature tables are not granted to the app.
-returns bytea language plpgsql stable security definer set search_path='' set jit=off as $$
+returns bytea language plpgsql stable security definer set search_path='' set jit=off
+ set plan_cache_mode=force_custom_plan as $$
 declare tile bytea;
 begin
  if z<4 or z>16 or x<0 or y<0 or x>=(1<<z) or y>=(1<<z) then raise exception 'Invalid tile'; end if;
@@ -172,8 +180,9 @@ begin
    from finder_public.features f join finder_public.active_snapshot a on a.snapshot_id=f.snapshot_id cross join bounds b
    left join finder_public.operational_status os on os.snapshot_id=f.snapshot_id and os.kind=f.kind and os.id=f.id
    where f.geometry operator(public.&&) b.geographic and public.st_intersects(f.geometry,b.geographic)
-     and (case when registry then f.kind in ('generation_asset','storage_asset')
-       else f.kind in ('node','line','industrial_site') end)
+     and ((registry and f.kind in ('generation_asset','storage_asset'))
+       or (not registry and f.kind in ('node','line','industrial_site')
+         and (z>=9 or f.kind='industrial_site' or coalesce((f.properties->>'max_voltage_kv')::double precision,0)>=110)))
      and (f.kind<>'generation_asset' or g) and (f.kind<>'storage_asset' or t)
      and (registry or (case when f.kind='industrial_site' then z>=7
        else z>=9 or (z>=8 and coalesce((f.properties->>'max_voltage_kv')::double precision,0)>=110)

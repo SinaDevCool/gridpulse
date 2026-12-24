@@ -3,6 +3,7 @@ import type { PowerFinderCollection } from "@/features/power-finder/fixture-data
 import { publicFinderCoverage } from "./public-finder-coverage";
 import { finderRequestAllowed } from "./finder-request-limit";
 import { cachedFinderMetadata } from "./finder-metadata-cache";
+import { cacheableTile, decodeTileBytes, matchCachedTile, publishedTile, tileCache, tileCachePolicy } from "./finder-tile-cache";
 import {
   finderCachePartition,
   finderReleaseMatches,
@@ -16,8 +17,6 @@ const PUBLIC_VIEWPORT_PATH = "/api/power-finder/viewport";
 const ACCEPTED_STATIC_FALLBACK_PATH = "/power-finder/brandenburg-osm.json";
 const PUBLIC_TILE_PATTERN = /^\/api\/power-finder\/tile\/(\d+)\/(\d+)\/(\d+)$/;
 const CACHE_SECONDS = 300;
-const TILE_CACHE_RELEASE = "finder-evidence-v3";
-const TILE_EDGE_CACHE_SECONDS = 300;
 
 export type PublicFinderEnv = NeonFinderEnv & {
   ASSETS?: { fetch: (request: Request) => Promise<Response> };
@@ -368,7 +367,7 @@ export async function handlePublicPowerFinderTileRequest(
   const match = requestUrl.pathname.match(PUBLIC_TILE_PATTERN);
   if (!match) return null;
   if (request.method !== "GET") {
-    return jsonResponse({ error: "Method not allowed." }, 405, { allow: "GET" });
+    return jsonResponse({ error: "Method not allowed." }, 405, { allow: "GET", "cache-control": "no-store" });
   }
   const [z, x, y] = match.slice(1).map(Number);
   const registryOnly = requestUrl.searchParams.get("content") === "registry";
@@ -384,7 +383,7 @@ export async function handlePublicPowerFinderTileRequest(
   const includeGeneration = requestUrl.searchParams.get("generation") !== "false";
   const includeStorage = requestUrl.searchParams.get("storage") !== "false";
   if (z < 4 || z > 16 || x < 0 || y < 0 || x >= 2 ** z || y >= 2 ** z) {
-    return jsonResponse({ error: "Invalid tile coordinate." }, 400);
+    return jsonResponse({ error: "Invalid tile coordinate." }, 400, { "cache-control": "no-store" });
   }
   const supabaseUrl = environmentValue(env, "SUPABASE_URL");
   const publishableKey = environmentValue(env, "SUPABASE_PUBLISHABLE_KEY");
@@ -392,25 +391,14 @@ export async function handlePublicPowerFinderTileRequest(
     !finderProviderAllowed(env) ||
     (!neonFinderConfigured(env) && (!supabaseUrl || !publishableKey))
   ) {
-    return jsonResponse({ error: "Public Finder data is temporarily unavailable." }, 503);
+    return jsonResponse({ error: "Public Finder data is temporarily unavailable." }, 503, { "cache-control": "no-store" });
   }
   if (!(await finderRequestAllowed(request, env, "finder-tile")))
-    return jsonResponse({ error: "Too many tile requests." }, 429, { "retry-after": "60" });
-  const cacheUrl = new URL(requestUrl.pathname, requestUrl.origin);
-  cacheUrl.searchParams.set("release", TILE_CACHE_RELEASE);
-  cacheUrl.searchParams.set("provider", finderCachePartition(env));
-  cacheUrl.searchParams.set("content", registryOnly ? "registry" : "grid");
-  cacheUrl.searchParams.set("generation", String(includeGeneration));
-  cacheUrl.searchParams.set("storage", String(includeStorage));
-  const cacheRequest = new Request(cacheUrl, { method: "GET" });
-  const cache =
-    typeof caches === "undefined" ? null : (caches as CacheStorage & { default: Cache }).default;
-  const cached = await cache?.match(cacheRequest);
-  if (cached) {
-    const headers = new Headers(cached.headers);
-    headers.set("x-gridpulse-cache", "HIT");
-    return new Response(cached.body, { status: cached.status, headers });
-  }
+    return jsonResponse({ error: "Too many tile requests." }, 429, { "retry-after": "60", "cache-control": "no-store" });
+  const policy = tileCachePolicy(requestUrl, env, { z, x, y, registryOnly, includeGeneration, includeStorage });
+  const cache = tileCache();
+  const cached = await matchCachedTile(cache, policy);
+  if (cached) return cached;
   const headers: Record<string, string> = {
     apikey: publishableKey ?? "",
     "content-type": "application/json",
@@ -443,33 +431,18 @@ export async function handlePublicPowerFinderTileRequest(
             }),
             signal: controller.signal,
           });
-    if (!response.ok) return jsonResponse({ error: "Tile origin unavailable." }, 502);
-    const encoded = (await response.json()) as string;
-    if (typeof encoded !== "string" || !encoded.startsWith("\\x")) {
-      return jsonResponse({ error: "Tile origin returned invalid data." }, 502);
-    }
-    const hex = encoded.slice(2);
-    const bytes = new Uint8Array(hex.length / 2);
-    for (let index = 0; index < hex.length; index += 2) {
-      bytes[index / 2] = Number.parseInt(hex.slice(index, index + 2), 16);
-    }
-    const publicResponse = new Response(bytes, {
-      headers: {
-        "content-type": "application/vnd.mapbox-vector-tile",
-        "cache-control": `public, max-age=60, s-maxage=${TILE_EDGE_CACHE_SECONDS}, stale-if-error=300`,
-        "x-content-type-options": "nosniff",
-        "x-gridpulse-cache": "MISS",
-        "server-timing": `tile-origin;dur=${Date.now() - startedAt}`,
-      },
-    });
+    if (!response.ok) return jsonResponse({ error: "Tile origin unavailable." }, 502, { "cache-control": "no-store" });
+    const bytes = decodeTileBytes(await response.json());
+    const stored = cacheableTile(bytes, policy, Date.now() - startedAt);
+    // Edge cache storage failures should not discard validated public bytes.
     if (cache) {
-      const cacheWrite = cache.put(cacheRequest, publicResponse.clone());
+      const cacheWrite = cache.put(policy.key, stored.clone()).catch(() => undefined);
       if (context.waitUntil) context.waitUntil(cacheWrite);
       else await cacheWrite;
     }
-    return publicResponse;
+    return publishedTile(stored, policy, "MISS");
   } catch {
-    return jsonResponse({ error: "Public Finder tile is temporarily unavailable." }, 502);
+    return jsonResponse({ error: "Public Finder tile is temporarily unavailable." }, 502, { "cache-control": "no-store" });
   } finally {
     clearTimeout(timeout);
   }
