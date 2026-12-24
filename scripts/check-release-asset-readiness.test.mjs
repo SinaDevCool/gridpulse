@@ -24,7 +24,8 @@ function fixture(handler) {
     now: () => time, sleep: async (ms) => { time += ms; },
     fetcher: async (url, opts) => {
       assert.equal(opts.redirect, "manual");
-      const path = new URL(url).pathname;
+      const parsed = new URL(url);
+      const path = parsed.pathname + parsed.search;
       calls.set(path, (calls.get(path) ?? 0) + 1);
       const n = calls.get(path);
       return handler(path, n) ?? (path.startsWith("/assets/") ? asset(path) : html());
@@ -64,4 +65,23 @@ test("wrong asset bytes, type and permission failures are never tolerated", asyn
 test("rejects unrelated or incomplete sealed manifest", () => {
   assert.throws(() => candidateAssets(manifest, "b".repeat(40)), /exact sealed/);
   assert.throws(() => candidateAssets({ ...manifest, files: {} }, sha), /required/);
+});
+
+test("uses canonical Operations document rather than its intentional 307 redirect", async () => {
+  const { calls, options } = fixture((path) =>
+    path === "/operations" ? new Response(null, { status: 307, headers: {
+      location: "/operations?view=overview&window=today&mode=scenario",
+    } }) : undefined);
+  assert.equal((await awaitReleaseAssets(options)).status, "pass");
+  assert.equal(calls.has("/operations"), false);
+  assert.equal(calls.get("/operations?view=overview&window=today&mode=scenario"), 2);
+});
+
+test("unexpected document and asset redirects remain blocking", async () => {
+  for (const target of ["/power-finder", "/assets/main-123.js"]) {
+    const { options } = fixture((path) => path === target
+      ? new Response(null, { status: 307, headers: { location: "https://unexpected.test/" } })
+      : undefined);
+    await assert.rejects(awaitReleaseAssets(options), /HTTP 307/);
+  }
 });
