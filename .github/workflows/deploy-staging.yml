@@ -128,14 +128,16 @@ jobs:
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      - name: Verify staging build and exact browser assets are ready
+        timeout-minutes: 3
+        env:
+          GRIDPULSE_HEALTH_BASE_URL: https://staging.gridpulseinsights.com
+        run: node scripts/check-release-asset-readiness.mjs
       - name: Check staging pages
         run: node scripts/check-production-health.mjs
         env:
           GRIDPULSE_HEALTH_PROFILE: production
           GRIDPULSE_HEALTH_BASE_URL: https://staging.gridpulseinsights.com
-      - name: Verify staging serves the exact deployed commit
-        run: |
-          node --input-type=module -e 'let matched=false; for(let attempt=0;attempt<12;attempt++){const r=await fetch("https://staging.gridpulseinsights.com/operations",{cache:"no-store",signal:AbortSignal.timeout(15000)}); const html=await r.text(); if(r.ok && html.includes(`name="gridpulse-build" content="${process.env.GITHUB_SHA}"`)){matched=true;break;} await new Promise(resolve=>setTimeout(resolve,5000));} if(!matched) throw new Error("Staging build does not match validated candidate");'
       - name: Record current release policy for separate reviewed migrations
         run: node scripts/report-release-freezes.mjs
         env:

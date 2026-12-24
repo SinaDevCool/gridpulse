@@ -272,3 +272,21 @@ test("owner release request is a token-scoped dispatcher, not a deployment", () 
   const staging = workflow("deploy-staging");
   assert.equal(staging.jobs.publish.steps.at(-1).run, "node scripts/report-release-freezes.mjs");
 });
+
+test("live release checks exact client assets before application and browser smoke", () => {
+  for (const name of ["deploy-cloudflare", "deploy-staging"]) {
+    const steps = workflow(name).jobs.publish.steps;
+    const publish = steps.findIndex(step => step.run === "npx wrangler deploy --config dist/server/wrangler.json");
+    const gate = steps.findIndex(step => step.run === "node scripts/check-release-asset-readiness.mjs");
+    const health = steps.findIndex(step => step.run === "node scripts/check-production-health.mjs");
+    assert.ok(publish < gate && gate < health);
+    assert.equal(steps[gate]["timeout-minutes"], 3);
+    assert.equal(steps[gate]["continue-on-error"], undefined);
+    if (name === "deploy-cloudflare") {
+      const map = steps.findIndex(step => step.run === "node scripts/check-production-map.mjs");
+      const rollback = steps.findIndex(step => step.run === "node scripts/rollback-finder-worker.mjs");
+      assert.ok(health < map && map < rollback);
+      assert.match(steps[rollback].if, /failure\(\).*publish_worker.outcome == 'success'/);
+    }
+  }
+});
