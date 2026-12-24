@@ -20,7 +20,7 @@ test("deployments require live freezes and production requires exact staging evi
     );
     const guard = job.steps.findIndex((step) => step.run === "node scripts/release-guard.mjs");
     const deploy = job.steps.findIndex(
-      (step) => step.run === "npx wrangler deploy --config dist/server/wrangler.json",
+      (step) => step.run === "node scripts/publish-qualified-worker.mjs",
     );
     assert.ok(guard >= 0 && guard < deploy);
     assert.equal(job.steps[guard].env.RELEASE_ENVIRONMENT, environment);
@@ -150,20 +150,17 @@ test("PR and release reuse validation; only validated main artifacts can publish
     if (step.env?.CLOUDFLARE_API_TOKEN)
       assert.ok(
         [
-          "npx wrangler deploy --config dist/server/wrangler.json",
-          "node scripts/configure-copilot-secret.mjs",
-          "node scripts/bind-neon-finder-secret.mjs",
+          "node scripts/publish-qualified-worker.mjs",
           "node scripts/rollback-finder-worker.mjs",
         ].includes(step.run),
       );
-  const configure = steps.findIndex(
-    (step) => step.run === "node scripts/configure-copilot-secret.mjs",
-  );
   const publish = steps.findIndex(
-    (step) => step.run === "npx wrangler deploy --config dist/server/wrangler.json",
+    (step) => step.run === "node scripts/publish-qualified-worker.mjs",
   );
-  assert.ok(configure >= 0 && configure < publish);
-  assert.equal(steps[configure].env.OPENAI_API_KEY, "${{ secrets.OPENAI_API_KEY }}");
+  assert.ok(publish >= 0);
+  assert.equal(steps[publish].env.OPENAI_API_KEY, "${{ secrets.OPENAI_API_KEY }}");
+  assert.equal(steps[publish].env.NEON_DATABASE_URL, "${{ secrets.NEON_DATABASE_URL }}");
+  assert.ok(!steps.some(step => /(?:bind-neon-finder-secret|configure-copilot-secret|wrangler secret)/.test(step.run ?? "")));
   assert.ok(!workflow("validate-candidate").jobs.build.env.OPENAI_API_KEY);
 });
 test("fast gate precedes bounded, owned remote browser suites with reports", () => {

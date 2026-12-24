@@ -52,8 +52,12 @@ timestamp. It is not operational approval. No user notes or PDF subsystem is int
 ## Configuration: local only until separately approved
 
 Production activation uses the existing deployment workflow after release approval.
-`configure-copilot-secret.mjs` sends the encrypted GitHub Actions `OPENAI_API_KEY`
-to the Worker through Wrangler stdin, together with server-only enable/model settings.
+`publish-qualified-worker.mjs` qualifies the dedicated Finder reader, records the
+previous Worker version, and publishes the sealed Worker and required server-only
+secrets together using the pinned Wrangler `deploy --secrets-file` capability. Its
+JSON file is mode 0600 outside the checkout and removed on exit; secret values
+are not included in build artifacts, CLI arguments, or raw CLI logs. The previous
+Worker is not redeployed merely to set a secret.
 The trusted analytics origin comes from the existing `OPERATIONS_MILP_API_URL`
 repository variable. No credential is passed to the frontend build or written to
 the candidate artifact. Production smoke verification uses one real synthetic MILP
