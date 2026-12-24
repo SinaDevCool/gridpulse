@@ -1,0 +1,36 @@
+name: Release · Request
+on:
+  issue_comment:
+    types: [created]
+permissions: {}
+concurrency:
+  group: gridpulse-release-request
+  cancel-in-progress: false
+jobs:
+  dispatch:
+    if: >-
+      github.repository_id == '1304610402' &&
+      github.actor_id == '166610239' &&
+      github.event.sender.id == 166610239 &&
+      github.event.comment.user.id == 166610239 &&
+      github.event.issue.pull_request &&
+      github.event.issue.state == 'closed' &&
+      startsWith(github.event.comment.body, '/gridpulse-release ') &&
+      github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/dispatch-release-request.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}

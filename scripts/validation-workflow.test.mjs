@@ -249,3 +249,26 @@ test("production requires real public configuration; PR fixture origin cannot pu
   assert.match(build.env.VITE_SUPABASE_URL, /!inputs.production.*browser-fixture.invalid/);
   assert.match(build.env.VITE_SUPABASE_PUBLISHABLE_KEY, /!inputs.production.*not-a-credential/);
 });
+
+test("owner release request is a token-scoped dispatcher, not a deployment", () => {
+  const request = workflow("release-request");
+  assert.deepEqual(request.on, { issue_comment: { types: ["created"] } });
+  assert.deepEqual(request.permissions, {});
+  const job = request.jobs.dispatch;
+  assert.match(job.if, /github\.actor_id == '166610239'/);
+  assert.match(job.if, /github\.event\.comment\.user\.id == 166610239/);
+  assert.match(job.if, /github\.run_attempt == 1/);
+  assert.deepEqual(job.permissions, { contents: "read", "pull-requests": "read", actions: "write" });
+  assert.equal(job.environment, undefined);
+  assert.equal(job.steps[0].with.ref, "${{ github.sha }}");
+  assert.equal(job.steps[0].with["persist-credentials"], false);
+  assert.equal(job.steps.at(-1).run, "node scripts/dispatch-release-request.mjs");
+  assert.equal(job.steps.at(-1).env.GH_TOKEN, "${{ github.token }}");
+  for (const file of ["deploy-staging", "deploy-cloudflare"]) {
+    const release = workflow(file);
+    assert.equal(release.on.workflow_dispatch.inputs.expected_sha.required, false);
+    assert.equal(release.jobs.preflight.steps.at(-1).env.EXPECTED_RELEASE_SHA, "${{ inputs.expected_sha }}");
+  }
+  const staging = workflow("deploy-staging");
+  assert.equal(staging.jobs.publish.steps.at(-1).run, "node scripts/report-release-freezes.mjs");
+});

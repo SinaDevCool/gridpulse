@@ -1,0 +1,13 @@
+# Owner-scoped release requests
+
+The existing GitHub connection can post PR conversation comments but cannot directly dispatch Actions. A short owner-only workflow bridges that gap using the ephemeral, repository-scoped GitHub Actions token rather than a stored personal token or a new service.
+
+1. Merge a fully qualified pull request into `main` through the usual review process. On that exact merged PR, create a **new top-level conversation comment**: `/gridpulse-release staging <40-character-main-SHA>`.
+2. Review the resulting Release · Request run and follow the existing Release · Staging run. It must pass all checks, publish the exact commit, and report live build identity.
+3. Once staging and any separately approved migrations are qualified, create a new comment on the same merged PR: `/gridpulse-release production <40-character-main-SHA> <successful-staging-run-ID>`. The existing production workflow still requires its protected environment approval and live policy check. Review the production run, smoke tests and rollback result.
+
+Only the repository owner's verified numerical GitHub user ID on this repository may initiate the dispatcher (the normal connected GitHub integration acts as that account). The workflow reads the event JSON instead of executing comment text. It checks the closed PR is merged and produced the exact current main commit, rejects arbitrary workflows and stale SHAs, checks successful staging publication for production, deduplicates active/successful requests for the exact SHA, and sends a pinned expected SHA to the unchanged manual dispatch release paths. No environment secrets, deployment credentials, database credentials, or direct publishing commands are available to the dispatcher. It does not merge PRs, change release freeze variables, approve environments, or execute database migrations. Normal manual dispatch remains supported.
+
+Do not retry a dispatcher run blindly after a network error: check actual release runs first. Failed or cancelled release runs can be requested again with a fresh owner comment; existing active or successful same-SHA releases are skipped. Unknown external comments skip the job without a runner. The staging publication logs the current readable freeze values for separately reviewed migrations; they are time-stamped diagnostics, not a replacement for live release guards or migration authorization. An unreadable value is not a clearance.
+
+Disable the mechanism by removing the dispatcher workflow through ordinary reviewed Git changes. No persistent CLI token or personal credential is needed. Production review is never removed.

@@ -8,6 +8,12 @@ export function validateChangeReference(change) {
   );
 }
 
+export function validateExpectedReleaseSha(expected, actual) {
+  if (expected === undefined || expected === "") return;
+  assert.match(expected, /^[a-f0-9]{40}$/, "Expected release SHA must be a full Git commit");
+  assert.equal(actual, expected, "Main moved after release request; refusing candidate");
+}
+
 export function validateReleasePolicy({ environment, ref, freeze, change }) {
   assert.ok(["staging", "production"].includes(environment), "Unknown release environment");
   assert.equal(ref, "refs/heads/main", "Release workflows must run from trusted main");
@@ -19,9 +25,9 @@ export function validateReleasePolicy({ environment, ref, freeze, change }) {
   );
 }
 
-export async function checkReleaseGuard(env = process.env, request = fetch) {
-  const { GITHUB_REPOSITORY: repo, GH_TOKEN: token, RELEASE_ENVIRONMENT: environment } = env;
+export async function readReleaseFreeze({ repo, token, environment }, request = fetch) {
   assert.match(repo ?? "", /^[\w.-]+\/[\w.-]+$/);
+  assert.ok(["staging", "production"].includes(environment), "Unknown release environment");
   assert.ok(token, "GitHub token required to read live environment policy");
   const response = await request(
     `https://api.github.com/repos/${repo}/environments/${environment}/variables/DEPLOYMENT_FREEZE`,
@@ -35,11 +41,16 @@ export async function checkReleaseGuard(env = process.env, request = fetch) {
     },
   );
   assert.ok(response.ok, `Cannot read live freeze policy (${response.status}); refusing mutation`);
-  const policy = await response.json();
+  return (await response.json()).value;
+}
+
+export async function checkReleaseGuard(env = process.env, request = fetch) {
+  const { GITHUB_REPOSITORY: repo, GH_TOKEN: token, RELEASE_ENVIRONMENT: environment } = env;
+  const freeze = await readReleaseFreeze({ repo, token, environment }, request);
   validateReleasePolicy({
     environment,
     ref: env.GITHUB_REF,
-    freeze: policy.value,
+    freeze,
     change: env.CHANGE_REFERENCE,
   });
   if (environment === "production") {
