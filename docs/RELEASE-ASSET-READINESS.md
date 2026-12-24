@@ -26,3 +26,9 @@ This is a deployment-only readiness gate, not a guarantee of propagation to
 every Cloudflare point of presence, or of availability for an old browser tab
 after a new deployment. Persistent missing assets remain blocking. No extra
 scheduled jobs, services, plan upgrades, or paid infrastructure are required.
+
+The staging run 51635511650 exposed an intentional HTTP 307 on bare
+`/operations`. The readiness gate now requests its canonical scenario URL,
+`/operations?view=overview&window=today&mode=scenario`, directly. Unexpected
+document or asset redirects still fail closed; no redirect to a different
+host is accepted.

@@ -4,7 +4,14 @@ import { pathToFileURL } from "node:url";
 
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const routes = ["/operations", "/power-finder", "/portfolio"];
+// The bare Operations URL intentionally returns a 307 to this canonical
+// scenario route. Probe the actual document, not the redirect response.
+// Keep manual redirects so an unexpected destination cannot pass readiness.
+const routes = [
+  "/operations?view=overview&window=today&mode=scenario",
+  "/power-finder",
+  "/portfolio",
+];
 const retryable = new Set([404, 502, 503, 504]);
 
 export function candidateAssets(manifest, sha) {
